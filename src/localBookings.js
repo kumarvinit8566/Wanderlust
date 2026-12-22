@@ -1,3 +1,4 @@
+import { dashboard } from "./owner.js";
 import { existsSync, readFileSync, writeFileSync, renameSync } from "node:fs";
 import {
   openDatabase,
@@ -32,6 +33,8 @@ export async function localBookings(Stay) {
   await reconcile();
   return {
     reconcile,
+    report: (users, listings, expires) =>
+      dashboard(users, listings, db, expires),
     list: (uid) => hotelTrips(db, uid),
     change(req, res) {
       const result = changeTrip(

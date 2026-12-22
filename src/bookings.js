@@ -178,3 +178,10 @@ export function readCatalog(db) {
   }
   return items;
 }
+
+export function bookingRecords(db) {
+  return rows(
+    db,
+    "SELECT id,user_id,kind,property_id,name,place,check_in,check_out,guests,rooms,total_inr,created_at,cancelled_at FROM bookings ORDER BY created_at DESC",
+  );
+}

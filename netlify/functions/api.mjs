@@ -1,3 +1,4 @@
+import { hostedOwner } from "../../src/hostedOwner.js";
 import {
   openDatabase,
   hotelTrips,
@@ -48,6 +49,8 @@ export default async function handler(request) {
 const key = "wanderlust.sqlite";
 export async function route(req, store) {
   const path = new URL(req.url).pathname;
+  if (path === "/api/admin" || path.startsWith("/api/admin/"))
+    return hostedOwner(req, store, key, seed);
   if (!/^\/api\/(data|trips|stays)(\/|$)/.test(path)) return handle(req, store);
   const previous = await store.getWithMetadata(key, { type: "arrayBuffer" });
   const db = await openDatabase(previous?.data);
@@ -149,6 +152,7 @@ async function handle(req, store, db, save) {
         {
           _id: randomUUID(),
           name: field(b.name, 40),
+          email,
           salt,
           digest: digest.toString("hex"),
           saved: [],
@@ -162,6 +166,15 @@ async function handle(req, store, db, save) {
         "Invalid email or password.",
         401,
       );
+    if (user && !user.email) {
+      const old = await store.getWithMetadata(key, { type: "json" });
+      if (old?.data._id === user._id)
+        await store.setJSON(
+          key,
+          { ...old.data, email },
+          { onlyIfMatch: old.etag },
+        );
+    }
     const next = randomUUID();
     await store.setJSON("sessions/" + hash(next), {
       key,

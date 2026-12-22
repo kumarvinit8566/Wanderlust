@@ -1,3 +1,4 @@
+import { passwordHash } from "./src/owner.js";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -21,6 +22,16 @@ export async function rentalFlow(base, fetch = globalThis.fetch) {
       return result;
     };
   }
+  const secret = randomUUID();
+  process.env.OWNER_HASH = await passwordHash(secret);
+  const admin = browser();
+  await admin("admin", undefined, "GET", 403);
+  await admin(
+    "admin/login",
+    { username: "owner", password: "wrong" },
+    "POST",
+    401,
+  );
   const host = browser(),
     guest = browser();
   const account = {
@@ -55,6 +66,19 @@ export async function rentalFlow(base, fetch = globalThis.fetch) {
   await guest("trips/" + receipt.id, {}, "DELETE");
   assert.ok((await guest("data")).trips[0].cancelled_at);
   await guest("trips", trip);
+  await host("admin", undefined, "GET", 403);
+  await admin("admin/login", { username: "owner", password: secret });
+  const report = await admin("admin");
+  assert.equal(report.users.length, 2);
+  assert.ok(report.users.some((u) => u.email === "guest@example.test"));
+  assert.equal(report.bookings.length, 2);
+  assert.equal(report.bookings.filter((b) => b.cancelled_at).length, 1);
+  assert.doesNotMatch(
+    JSON.stringify(report),
+    /"(salt|digest|hash|password|token|session|cloudId)":/,
+  );
+  await admin("admin/logout", {});
+  await admin("admin", undefined, "GET", 403);
   const fields = {
     title: "Test cabin",
     place: "India",

@@ -1,3 +1,4 @@
+import { authenticateOwner, requireOwner } from "./src/owner.js";
 import { localBookings } from "./src/localBookings.js";
 import { hotels } from "./src/hotels.js";
 import express from "express";
@@ -90,6 +91,37 @@ const auth = (req, res, next) => {
   next();
 };
 const ledger = await localBookings(Stay);
+
+app.use("/api/admin", (req, res, next) => {
+  res.set("Cache-Control", "private, no-store");
+  if (req.method === "POST")
+    check(
+      req.is("application/json") &&
+        (!req.headers.origin ||
+          req.headers.origin === req.protocol + "://" + req.headers.host),
+      "Invalid request.",
+      403,
+    );
+  next();
+});
+app.post("/api/admin/login", async (req, res) => {
+  const owner = await authenticateOwner(req.body);
+  const uid = req.session.uid;
+  await promisify(req.session.regenerate.bind(req.session))();
+  req.session.uid = uid;
+  req.session.owner = owner;
+  res.json({});
+});
+app.post("/api/admin/logout", (req, res) => {
+  delete req.session.owner;
+  res.json({});
+});
+app.get("/api/admin", async (req, res) => {
+  requireOwner(req.session.owner);
+  const users = await User.find().select("name email saved").lean();
+  const stays = await Stay.find().lean();
+  res.json(ledger.report(users, stays, req.session.owner.expires));
+});
 app.post("/api/trips", auth, ledger.change);
 app.delete("/api/trips/:id", auth, ledger.change);
 app.get("/api/data", async (req, res) => {

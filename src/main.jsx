@@ -1,3 +1,4 @@
+import Admin from "./Admin.jsx";
 import HotelResults from "./HotelResults.jsx";
 import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
@@ -326,6 +327,9 @@ function App() {
             </button>
             {menu && (
               <div className="dropdown">
+                <a className="owner-entry" href="/admin/">
+                  Owner dashboard
+                </a>
                 {user ? (
                   <>
                     <strong>{user.name}</strong>
@@ -1018,4 +1022,6 @@ function ListingForm({ item, submit, busy }) {
     </form>
   );
 }
-createRoot(document.getElementById("root")).render(<App />);
+createRoot(document.getElementById("root")).render(
+  location.pathname.startsWith("/admin/") ? <Admin /> : <App />,
+);
