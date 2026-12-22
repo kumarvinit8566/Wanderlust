@@ -1,0 +1,361 @@
+import express from "express";
+import session from "express-session";
+import MongoStore from "connect-mongo";
+import mongoose from "mongoose";
+import multer from "multer";
+import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
+import { build } from "esbuild";
+import { existsSync } from "node:fs";
+import { stays, categories } from "./src/seed.js";
+if (existsSync(".env")) process.loadEnvFile();
+const { savePhoto, discard } = await import("./src/storage.js");
+const app = express();
+await build({
+  entryPoints: ["src/main.jsx"],
+  bundle: true,
+  outdir: "dist",
+  minify: true,
+  loader: { ".woff2": "file", ".png": "file" },
+});
+await mongoose.connect(
+  process.env.MONGO_URI || "mongodb://127.0.0.1:27017/wanderlust_portfolio",
+  { serverSelectionTimeoutMS: 5000 },
+);
+const User = mongoose.model("User", {
+  name: String,
+  email: { type: String, unique: true },
+  salt: String,
+  hash: String,
+  saved: [String],
+});
+const Stay = mongoose.model("Stay", {
+  owner: String,
+  host: String,
+  title: String,
+  place: String,
+  price: Number,
+  category: String,
+  capacity: Number,
+  description: String,
+  image: String,
+  cloudId: String,
+  lat: Number,
+  lng: Number,
+  reviews: [{ author: String, name: String, stars: Number, comment: String }],
+  bookings: [
+    { user: String, start: String, end: String, guests: Number, total: Number },
+  ],
+});
+await User.init();
+if (process.env.NO_SEED !== "1" && !(await Stay.exists({}))) {
+  await Stay.insertMany(
+    stays.map(
+      (
+        [id, place, title, category, price, capacity, lat, lng, description],
+        i,
+      ) => ({
+        place,
+        title,
+        category,
+        price,
+        capacity,
+        lat,
+        lng,
+        description,
+        owner: "demo",
+        host: ["Maya", "Arjun", "Nina", "Leo"][i % 4],
+        image: "/photos/" + id + ".jpg",
+        reviews: [
+          "The host sent clear directions and check-in was easy.",
+          "Comfortable beds and a lovely location.",
+          "We had a relaxing weekend here.",
+        ]
+          .slice(0, 2 + (i % 2))
+          .map((comment, j) => ({
+            name: ["Aditi", "Sam", "Ravi"][j],
+            author: "sample" + j,
+            comment,
+            stars: j === 1 && i % 3 ? 4 : 5,
+          })),
+      }),
+    ),
+  );
+}
+app.use(express.static("public"), express.static("dist"));
+app.use("/uploads", express.static("uploads"));
+app.use(
+  express.json({ limit: "32kb" }),
+  session({
+    secret: process.env.SESSION_SECRET || randomBytes(32).toString("hex"),
+    store: MongoStore.create({ client: mongoose.connection.getClient() }),
+    resave: false,
+    saveUninitialized: false,
+    cookie: { httpOnly: true, sameSite: "lax", maxAge: 604800000 },
+  }),
+);
+function check(ok, message = "Invalid input", status = 400) {
+  if (!ok) throw Object.assign(Error(message), { status });
+}
+function field(s, max = 80, min = 1) {
+  check(
+    typeof s === "string" && s.trim().length >= min && s.trim().length <= max,
+    "Check the text fields and their lengths.",
+  );
+  return s.trim();
+}
+function integer(v, max) {
+  check(Number.isInteger(+v) && +v > 0 && +v <= max, "Invalid number");
+  return +v;
+}
+const id = (req) => req.session.uid;
+const auth = (req, res, next) => {
+  check(id(req), "Please log in.", 401);
+  next();
+};
+app.get("/api/data", async (req, res) => {
+  const user = id(req)
+    ? await User.findById(id(req)).select("name saved")
+    : null;
+  const listings = await Stay.find().sort({ _id: -1 }).lean();
+  listings.sort((a, b) =>
+    a.owner === "demo" && b.owner === "demo"
+      ? String(a._id).localeCompare(String(b._id))
+      : 0,
+  );
+  for (const s of listings) {
+    delete s.cloudId;
+    s.bookings = s.bookings.map((b) =>
+      b.user === id(req) ? b : { start: b.start, end: b.end },
+    );
+  }
+  res.set("Cache-Control", "no-store").json({ user, listings });
+});
+app.post("/api/logout", (req, res) => req.session.destroy(() => res.json({})));
+app.post(["/api/signup", "/api/login"], async (req, res) => {
+  const email = field(req.body.email, 254).toLowerCase();
+  check(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email), "Enter a valid email.");
+  const password = req.body.password;
+  check(
+    typeof password === "string" &&
+      password.length >= 8 &&
+      password.length <= 128,
+    "Use 8–128 characters for your password.",
+  );
+  const signup = req.path.endsWith("signup");
+  let user = signup ? null : await User.findOne({ email });
+  const salt = user?.salt || randomBytes(16).toString("hex");
+  const hash = await promisify(scrypt)(password, salt, 64);
+  if (signup)
+    user = await User.create({
+      email,
+      name: field(req.body.name, 40),
+      salt,
+      hash: hash.toString("hex"),
+    });
+  else
+    check(
+      user && timingSafeEqual(Buffer.from(user.hash, "hex"), hash),
+      "Invalid email or password.",
+      401,
+    );
+  await promisify(req.session.regenerate.bind(req.session))();
+  req.session.uid = String(user._id);
+  res.json({});
+});
+const upload = multer({
+  limits: { fileSize: 8 * 1024 * 1024, files: 1, fields: 12 },
+}).single("photo");
+app.param("stay", async (req, res, next, value) => {
+  check(
+    mongoose.isObjectIdOrHexString(value) &&
+      (req.stay = await Stay.findById(value)),
+    "Stay not found.",
+    404,
+  );
+  next();
+});
+function owner(req, res, next) {
+  check(req.stay.owner === id(req), "Only the host can do this.", 403);
+  next();
+}
+async function publish(req, res) {
+  const b = req.body;
+  const data = {
+    title: field(b.title),
+    place: field(b.place),
+    category: field(b.category),
+    price: integer(b.price, 10000000),
+    capacity: integer(b.capacity, 50),
+    description: field(b.description, 1500),
+  };
+  check(categories.includes(data.category), "Choose a category.");
+  check(req.stay || req.file, "Add a photo.");
+  const photo = await savePhoto(req.file);
+  try {
+    if (req.stay) {
+      const updated = await Stay.findOneAndUpdate(
+        {
+          _id: req.stay._id,
+          image: req.stay.image,
+          bookings: {
+            $not: {
+              $elemMatch: {
+                guests: { $gt: data.capacity },
+                end: { $gt: today() },
+              },
+            },
+          },
+        },
+        { ...data, ...photo },
+      );
+      check(
+        updated,
+        "Listing changed or capacity conflicts with a booking.",
+        409,
+      );
+      if (photo) await discard(updated);
+    } else
+      await Stay.create({
+        ...data,
+        ...photo,
+        owner: id(req),
+        host: (await User.findById(id(req))).name,
+      });
+  } catch (e) {
+    await discard(photo);
+    throw e;
+  }
+  res.json({});
+}
+const path = "/api/stays/:stay";
+app.post("/api/stays", auth, upload, publish);
+app.put(path, auth, owner, upload, publish);
+const today = () => new Date().toISOString().slice(0, 10);
+app.delete(path, auth, owner, async (req, res) => {
+  const deleted = await Stay.findOneAndDelete({
+    _id: req.stay._id,
+    "bookings.end": { $not: { $gt: today() } },
+  });
+  check(deleted, "Cannot delete a stay with upcoming reservations.", 409);
+  await discard(deleted);
+  await User.updateMany(
+    { saved: req.params.stay },
+    { $pull: { saved: req.params.stay } },
+  );
+  res.json({});
+});
+app.post(path + "/save", auth, async (req, res) => {
+  await User.updateOne(
+    { _id: id(req) },
+    { [req.body.saved ? "$addToSet" : "$pull"]: { saved: req.params.stay } },
+  );
+  res.json({});
+});
+app.post(path + "/reviews", auth, async (req, res) => {
+  const author = id(req);
+  check(req.stay.owner !== author, "Hosts cannot rate their own stay.");
+  const review = {
+    author,
+    name: (await User.findById(author)).name,
+    stars: integer(req.body.stars, 5),
+    comment: field(req.body.comment, 500),
+  };
+  check(
+    (
+      await Stay.updateOne(
+        { _id: req.stay._id, "reviews.author": { $ne: author } },
+        { $push: { reviews: review } },
+      )
+    ).modifiedCount,
+    "You already reviewed this stay.",
+    409,
+  );
+  res.json({});
+});
+app.delete(path + "/reviews/:rid", auth, async (req, res) => {
+  check(
+    (
+      await Stay.updateOne(
+        { _id: req.stay._id },
+        { $pull: { reviews: { author: id(req), _id: req.params.rid } } },
+      )
+    ).modifiedCount,
+    "Review not found.",
+    404,
+  );
+  res.json({});
+});
+app.post(path + "/book", auth, async (req, res) => {
+  const { start, end } = req.body;
+  const guests = integer(req.body.guests, req.stay.capacity);
+  check(
+    [start, end].every(
+      (d) =>
+        typeof d === "string" &&
+        /^\d{4}-\d\d-\d\d$/.test(d) &&
+        Number.isFinite(Date.parse(d)) &&
+        new Date(d).toISOString().startsWith(d),
+    ) &&
+      start >= today() &&
+      end > start,
+    "Check your dates.",
+  );
+  check(req.stay.owner !== id(req), "Hosts cannot book their own stay.");
+  const total =
+    ((Date.parse(end) - Date.parse(start)) / 86400000) * req.stay.price;
+  const result = await Stay.updateOne(
+    {
+      _id: req.stay._id,
+      price: req.stay.price,
+      capacity: { $gte: guests },
+      bookings: {
+        $not: { $elemMatch: { start: { $lt: end }, end: { $gt: start } } },
+      },
+    },
+    { $push: { bookings: { user: id(req), start, end, guests, total } } },
+  );
+  check(
+    result.modifiedCount,
+    "Dates unavailable or listing changed. Try again.",
+    409,
+  );
+  res.json({});
+});
+app.delete(path + "/book/:bid", auth, async (req, res) => {
+  check(
+    (
+      await Stay.updateOne(
+        { _id: req.stay._id },
+        { $pull: { bookings: { user: id(req), _id: req.params.bid } } },
+      )
+    ).modifiedCount,
+    "Reservation not found.",
+    404,
+  );
+  res.json({});
+});
+app.use((err, req, res, next) => {
+  const status =
+    err.code === 11000
+      ? 409
+      : err instanceof multer.MulterError || err.name === "CastError"
+        ? 400
+        : err.status || 500;
+  if (status >= 500) console.error(err.message);
+  res
+    .status(status)
+    .json({
+      error:
+        err.code === 11000
+          ? "Email already registered."
+          : status >= 500
+            ? "Server error. Check database and photo storage settings."
+            : err.message,
+    });
+});
+export const server = app.listen(
+  Number(process.env.PORT || 3000),
+  "127.0.0.1",
+  () => console.log("Wanderlust at http://127.0.0.1:" + server.address().port),
+);

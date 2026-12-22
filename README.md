@@ -1,0 +1,48 @@
+# Wanderlust
+
+A MERN property rental platform for browsing vacation homes, publishing stays and managing reservations. Prices are in Indian rupees. The 12 initial listings and their reviews are fictional. Reservations persist in MongoDB and involve no payments.
+
+![Wanderlust desktop](docs/desktop.jpg)
+
+[Mobile preview](docs/mobile.jpg) · [Photo sources on Unsplash](photos.txt)
+
+## Run locally
+
+On the configured Windows workspace, double-click **Start Wanderlust.cmd** when the server is stopped. Keep the terminal open and visit http://127.0.0.1:3000.
+
+For a fresh checkout, use Node.js 24 with npm and a running local MongoDB server.
+
+```sh
+npm ci
+npm start
+```
+
+The app compiles the client at startup. Restart after editing React or CSS. The default database is wanderlust_portfolio on 127.0.0.1 port 27017. The app adds example stays when the database has no listings. Set NO_SEED=1 to skip this.
+
+## Photo storage
+
+Multer accepts one image up to 8 MB per listing. Sharp validates, resizes and converts uploads to WebP. Local uploads go into uploads/. To use Cloudinary, copy .env.example to .env, set CLOUDINARY_URL to the credential URL from your Cloudinary account and restart. Upload a new photo and check that its URL is on res.cloudinary.com. Previously saved images stay in their original storage. Keep credentials private. Set SESSION_SECRET to a long random value to preserve login sessions across restarts.
+
+## Interview walkthrough
+
+1. Search for Goa. Clear the search and try the Cabins category or filter by price.
+2. Choose **Become a host**, create an account and click **Become a host** again. Publish a listing with a photo. Use the account menu to open **My listings** and edit the nightly price.
+3. In a private window, sign up with a second email. Save the property, check **Wishlists**, open the property and reserve two nights. Check the total in **Trips**. Add a review.
+4. Refresh the host window. Open the listing to see reserved dates. The server prevents deletion while future reservations exist. Cancel the guest reservation from **Trips**, then delete the listing as the host.
+
+## How it works
+
+- React components in src/main.jsx render search, filters, forms, trips and wishlists. The browser filters a small catalog obtained from GET /api/data. For a larger catalog, move filtering and pagination into indexed database queries.
+- Express in server.js uses scrypt with a per-user salt and MongoDB-backed sessions. The server checks listing ownership before accepting edits or deleting photos.
+- Booking dates use a half-open interval. A stay ending on another guest's check-in day is allowed. One conditional MongoDB update checks for overlapping dates and inserts a booking atomically. The server calculates the total from the stored price.
+- src/storage.js manages local and Cloudinary uploads. Leaflet displays approximate locations for demo stays with coordinates. Map tiles need internet.
+- Run **npm test** or **node --test test.js** with local MongoDB running. The integration test creates a temporary database, exercises host and guest actions including concurrent reservations, and drops only its own test database.
+
+## Résumé wording
+
+**Wanderlust | React, Node.js, Express, MongoDB**
+
+- Built a responsive rental platform with session authentication, owner-only listing management and filters for destination, availability, capacity and price.
+- Implemented Multer photo uploads with optional Cloudinary storage and tested concurrent booking requests against MongoDB to prevent double bookings.
+
+This is a local portfolio demo. Before public deployment, configure HTTPS, secure cookies, request throttling, abuse controls and durable photo storage.
