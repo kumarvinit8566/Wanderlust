@@ -90,7 +90,7 @@ async function request(path = "", body) {
   if (!response.ok)
     throw Error(
       response.status === 401
-        ? "Incorrect username or password."
+        ? "Incorrect email or password."
         : "Could not reach the owner dashboard. Please retry.",
     );
   return response.json();
@@ -185,8 +185,13 @@ export default function Admin() {
             }}
           >
             <label>
-              Username
-              <input autoComplete="username" name="username" required />
+              Owner email
+              <input
+                type="email"
+                autoComplete="username"
+                name="username"
+                required
+              />
             </label>
             <label>
               Password

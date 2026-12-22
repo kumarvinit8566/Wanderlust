@@ -92,6 +92,6 @@ FROM bookings ORDER BY created_at DESC;
 
 Open the account menu and choose **Owner dashboard**, or go to /admin/. The separate owner login provides read-only access to users, bookings, listings, reviews and wishlists. Select a name to see related records, or search each table by ID, email, name or another displayed value. Sessions expire after 30 minutes.
 
-The owner username is owner. Configure OWNER_HASH in the server environment using the salted scrypt value returned by passwordHash in src/owner.js. Use a unique random password and keep it in a password manager. Restart the local server and redeploy Netlify after changing the environment variable. Changing the hash invalidates prior owner sessions. Public signup never assigns owner privileges.
+Configure OWNER_EMAIL with the owner’s email address and set OWNER_HASH in the server environment using the salted scrypt value returned by passwordHash in src/owner.js. Use a unique random password and keep it in a password manager. Restart the local server and redeploy Netlify after changing the environment variable. Changing either setting invalidates prior owner sessions. Public signup never assigns owner privileges.
 
 The dashboard reads each environment independently. Earlier Netlify accounts stored only a hash of the email address for lookup. Those addresses appear as “Not recorded” until the next successful sign-in. New registrations store the account email. The dashboard excludes password hashes, salts, session details, and API credentials.

@@ -10,20 +10,24 @@ export async function passwordHash(
   const hash = await promisify(scrypt)(password, salt, 64);
   return salt + "." + hash.toString("hex");
 }
+function ownerEmail() {
+  return process.env.OWNER_EMAIL?.trim().toLowerCase();
+}
 function fingerprint() {
   return createHash("sha256")
-    .update(process.env.OWNER_HASH || "")
+    .update(JSON.stringify([ownerEmail(), process.env.OWNER_HASH]))
     .digest("hex");
 }
 export async function authenticateOwner(input) {
   const stored = process.env.OWNER_HASH;
-  if (!/^[a-f0-9]{32}\.[a-f0-9]{128}$/.test(stored || ""))
+  if (!ownerEmail() || !/^[a-f0-9]{32}\.[a-f0-9]{128}$/.test(stored || ""))
     throw Object.assign(Error("Owner login is not configured."), {
       status: 503,
     });
   const password = input?.password;
   if (
-    input?.username !== "owner" ||
+    typeof input?.username !== "string" ||
+    input.username.trim().toLowerCase() !== ownerEmail() ||
     typeof password !== "string" ||
     password.length > 128 ||
     !timingSafeEqual(

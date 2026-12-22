@@ -23,12 +23,13 @@ export async function rentalFlow(base, fetch = globalThis.fetch) {
     };
   }
   const secret = randomUUID();
+  process.env.OWNER_EMAIL = "owner@example.test";
   process.env.OWNER_HASH = await passwordHash(secret);
   const admin = browser();
   await admin("admin", undefined, "GET", 403);
   await admin(
     "admin/login",
-    { username: "owner", password: "wrong" },
+    { username: "owner@example.test", password: "wrong" },
     "POST",
     401,
   );
@@ -67,8 +68,17 @@ export async function rentalFlow(base, fetch = globalThis.fetch) {
   assert.ok((await guest("data")).trips[0].cancelled_at);
   await guest("trips", trip);
   await host("admin", undefined, "GET", 403);
-  await admin("admin/login", { username: "owner", password: secret });
+  await admin("admin/login", {
+    username: "owner@example.test",
+    password: secret,
+  });
   const report = await admin("admin");
+  await browser()(
+    "admin/login",
+    { username: "owner", password: secret },
+    "POST",
+    401,
+  );
   assert.equal(report.users.length, 2);
   assert.ok(report.users.some((u) => u.email === "guest@example.test"));
   assert.equal(report.bookings.length, 2);
