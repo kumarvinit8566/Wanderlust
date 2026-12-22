@@ -114,7 +114,10 @@ function Dates({ q, set }) {
   ));
 }
 function App() {
-  const [{ user, listings }, data] = useState({ user: null, listings: null });
+  const [{ user, listings, trips = [] }, data] = useState({
+    user: null,
+    listings: null,
+  });
   const [page, go] = useState("Explore"),
     [modal, show] = useState(""),
     [menu, toggle] = useState(false),
@@ -128,6 +131,11 @@ function App() {
     [query, search] = useState(blank),
     [filter, apply] = useState({}),
     [booking, book] = useState(blank);
+  const [hotel, setHotel] = useState(null);
+  function chooseHotel(h) {
+    setHotel(h);
+    open(user ? "Book demo stay" : "Log in");
+  }
   const [notice, tell] = useState("");
   const timer = useRef();
   const s = listings?.find((x) => x._id === selected);
@@ -158,6 +166,7 @@ function App() {
     toggle(false);
     pop(false);
     error("");
+    if (!["Book demo stay", "Sign up", "Log in"].includes(m)) setHotel(null);
     show(m);
     if (x) {
       pick(x._id);
@@ -481,7 +490,12 @@ function App() {
           </>
         )}
         {page === "Explore" && query.place.trim() && (
-          <HotelResults key={JSON.stringify(query)} query={query} />
+          <HotelResults
+            key={JSON.stringify(query)}
+            query={query}
+            reserve={chooseHotel}
+            busy={busy}
+          />
         )}
         <div className="heading">
           <h2>{title}</h2>
@@ -496,6 +510,45 @@ function App() {
           ) : null}
         </div>
         {!modal && err && <p role="alert">{err}</p>}
+        {page === "Trips" && trips.length > 0 && (
+          <section className="trip-list">
+            {trips.map((t) => (
+              <article className="trip-record" key={t.id}>
+                <img src={t.image} alt="Sample accommodation" />
+                <div>
+                  <small>
+                    {t.cancelled_at ? "Cancelled" : "Saved"} · Demo booking ·{" "}
+                    {t.id.slice(0, 8).toUpperCase()}
+                  </small>
+                  <h3>{t.name}</h3>
+                  {t.place} · {t.start} → {t.end}
+                  <p>
+                    {t.guests} guest{t.guests === 1 ? "" : "s"} · {t.rooms} room
+                    {t.rooms === 1 ? "" : "s"} · {money(t.total)}
+                  </p>
+                </div>
+                {!t.cancelled_at && (
+                  <button
+                    className="link"
+                    disabled={busy}
+                    onClick={() =>
+                      confirm("Cancel this demo booking?") &&
+                      action(
+                        "trips/" + t.id,
+                        {},
+                        "DELETE",
+                        () => {},
+                        "Demo booking cancelled",
+                      )
+                    }
+                  >
+                    Cancel demo booking
+                  </button>
+                )}
+              </article>
+            ))}
+          </section>
+        )}
         <div className="grid">
           {results.map((x) => (
             <article key={x._id}>
@@ -541,7 +594,7 @@ function App() {
             </article>
           ))}
         </div>
-        {!results.length && (
+        {!results.length && !(page === "Trips" && trips.length) && (
           <center>
             <Compass size={38} />
             <h3>
@@ -584,6 +637,44 @@ function App() {
               </button>
             </div>
             {err && <p role="alert">{err}</p>}
+            {modal === "Book demo stay" && hotel && (
+              <>
+                <h3>{hotel.name}</h3>
+                <p>
+                  {query.place} · {query.start} → {query.end}
+                </p>
+                <p>
+                  {query.guests || 2} guest(s) · {hotel.room}
+                </p>
+                <strong>Sample total {hotel.total}</strong>
+                <p>
+                  This saves a record in Trips. No payment is taken and the
+                  hotel will not receive a reservation.
+                </p>
+                <button
+                  disabled={busy}
+                  className="primary"
+                  onClick={() =>
+                    action(
+                      "trips",
+                      {
+                        name: hotel.name,
+                        place: query.place.trim(),
+                        index: hotel.index,
+                        start: query.start,
+                        end: query.end,
+                        guests: query.guests || 2,
+                      },
+                      "POST",
+                      () => navigate("Trips"),
+                      "Demo booking saved",
+                    )
+                  }
+                >
+                  Save demo booking
+                </button>
+              </>
+            )}
             {["Log in", "Sign up"].includes(modal) && (
               <form
                 onSubmit={(e) => {
@@ -592,7 +683,7 @@ function App() {
                     modal === "Log in" ? "login" : "signup",
                     Object.fromEntries(new FormData(e.target)),
                     "POST",
-                    reset,
+                    hotel ? () => open("Book demo stay") : reset,
                     "Welcome to Wanderlust",
                   );
                 }}

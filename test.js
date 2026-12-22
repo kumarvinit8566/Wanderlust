@@ -8,6 +8,7 @@ Object.assign(process.env, {
   MONGO_URI: "mongodb://127.0.0.1:27017/" + db,
   PORT: "0",
   NO_SEED: "1",
+  BOOKING_FILE: ":memory:",
   CLOUDINARY_URL: "",
 });
 const { server } = await import("./server.js");

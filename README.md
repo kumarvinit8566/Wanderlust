@@ -65,10 +65,25 @@ Set GEMINI_API_KEY in the local .env file or the Netlify production environment.
 
 ### Search prototype
 
-No additional API key is required for the demo. Search a destination and choose dates to see map-sourced hotel names with illustrative photos and simulated INR prices and room counts. The demo assumes two guests per room and adds a weekend surcharge. These sample cards open a map and never make a reservation.
+No additional API key is required for the demo. Search a destination and choose dates to see map-sourced hotel names with illustrative photos and simulated INR prices and room counts. The demo assumes two guests per room and adds a weekend surcharge. Use Book demo stay on an available hotel, sign in, and save it. Open Trips to review or cancel it. This never sends a reservation to a hotel.
 
 ### Optional hotel offers for specific dates
 
 Set SERPAPI_KEY in the private .env file locally or in Netlify production environment variables and restart or redeploy. The server uses [SerpApi’s Booking.com search](https://serpapi.com/booking-api) for a destination and a 1–90 night date range, treating guests as adults in one room and defaulting to two adults. It requests INR and displays the returned currency, hotel photo, room information, prices and availability details when supplied. Results may be cached. Follow the property link to verify availability and complete booking on Booking.com.
 
 Repeated identical requests reuse results for five minutes within a server instance. Without a key or when the API is unavailable, the app uses search prototype mode and offers an external link to check actual rates.
+
+## SQLite booking records
+
+The app uses SQLite through sql.js. Each booking stores a unique ID, account ID, property, check-in and check-out, guest count, rooms, total in INR and timestamps. Cancelling a demo booking keeps its history in Trips. Hotel bookings are private simulations. Different users can try the same hotel dates.
+
+- Locally, bookings.sqlite is created in the project root. MongoDB still handles rental availability atomically. The app copies rental records into SQLite at startup and after booking changes. Keep the database file private.
+- On Netlify, the function opens a private SQLite snapshot from Netlify Blobs. It imports the original catalog and bookings if the snapshot is missing, then persists the snapshot on the first successful change. Conditional writes reject concurrent stale changes. The old catalog is retained for recovery.
+- The local and hosted databases are independent. Loading a complete snapshot is intended for small demos. A larger deployment should use a dedicated SQL server.
+
+Inspect the local file with a SQLite viewer using this query.
+
+```sql
+SELECT name, check_in, check_out, guests, rooms, total_inr, created_at, cancelled_at
+FROM bookings ORDER BY created_at DESC;
+```

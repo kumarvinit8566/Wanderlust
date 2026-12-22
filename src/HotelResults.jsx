@@ -1,10 +1,10 @@
 import { preview } from "./preview.js";
 import React, { useState, useEffect } from "react";
 import { Hotel, ArrowUpRight } from "lucide-react";
-function Offer({ item: h, nights }) {
+function Offer({ item: h, nights, reserve, busy }) {
   const [failed, fail] = useState(false);
   return (
-    <a className="offer" href={h.url} target="_blank" rel="noopener noreferrer">
+    <article className="offer">
       {h.image && !failed ? (
         <img
           src={h.image}
@@ -48,15 +48,29 @@ function Offer({ item: h, nights }) {
             </small>
           </div>
         )}
-        <div className="provider-link">
+        <a
+          className="provider-link"
+          href={h.url}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
           {h.demo ? "View hotel on map" : "View rooms on Booking.com"}{" "}
           <ArrowUpRight size={16} />
-        </div>
+        </a>
+        {h.canBook && reserve && (
+          <button
+            className="primary"
+            disabled={busy}
+            onClick={() => reserve(h)}
+          >
+            Book demo stay
+          </button>
+        )}
       </div>
-    </a>
+    </article>
   );
 }
-export default function HotelResults({ query }) {
+export default function HotelResults({ query, reserve, busy }) {
   const { place, start, end } = query;
   const guests = query.guests || 2;
   const params = new URLSearchParams({ place, start, end, guests }).toString();
@@ -141,7 +155,13 @@ export default function HotelResults({ query }) {
           </p>
           <div className="offers">
             {data.items.map((h, i) => (
-              <Offer key={h.url} item={preview(h, i, query)} nights={nights} />
+              <Offer
+                key={h.url}
+                item={preview(h, i, query)}
+                reserve={reserve}
+                busy={busy}
+                nights={nights}
+              />
             ))}
           </div>
           <small>

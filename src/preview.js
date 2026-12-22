@@ -36,6 +36,9 @@ export function preview(hotel, index, { start, end, guests }) {
   return {
     ...sample,
     room,
+    amount: price,
+    canBook: available >= rooms,
+    index,
     availability,
     total: inr.format(price),
     nightly: inr.format((price * day) / (Date.parse(end) - Date.parse(start))),

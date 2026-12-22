@@ -1,3 +1,4 @@
+import { localBookings } from "./src/localBookings.js";
 import { hotels } from "./src/hotels.js";
 import express from "express";
 import session from "express-session";
@@ -88,6 +89,9 @@ const auth = (req, res, next) => {
   check(id(req), "Please log in.", 401);
   next();
 };
+const ledger = await localBookings(Stay);
+app.post("/api/trips", auth, ledger.change);
+app.delete("/api/trips/:id", auth, ledger.change);
 app.get("/api/data", async (req, res) => {
   const user = id(req)
     ? await User.findById(id(req)).select("name saved")
@@ -104,7 +108,9 @@ app.get("/api/data", async (req, res) => {
       b.user === id(req) ? b : { start: b.start, end: b.end },
     );
   }
-  res.set("Cache-Control", "no-store").json({ user, listings });
+  res
+    .set("Cache-Control", "no-store")
+    .json({ user, listings, trips: ledger.list(id(req)) });
 });
 app.post("/api/logout", (req, res) => req.session.destroy(() => res.json({})));
 app.post(["/api/signup", "/api/login"], async (req, res) => {
@@ -295,6 +301,7 @@ app.post(path + "/book", auth, async (req, res) => {
     "Dates unavailable or listing changed. Try again.",
     409,
   );
+  await ledger.reconcile();
   res.json({});
 });
 app.delete(path + "/book/:bid", auth, async (req, res) => {
@@ -308,6 +315,7 @@ app.delete(path + "/book/:bid", auth, async (req, res) => {
     "Reservation not found.",
     404,
   );
+  await ledger.reconcile();
   res.json({});
 });
 app.use((err, req, res, next) => {

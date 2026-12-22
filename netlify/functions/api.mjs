@@ -1,3 +1,10 @@
+import {
+  openDatabase,
+  hotelTrips,
+  changeTrip,
+  syncRentals,
+  readCatalog,
+} from "../../src/bookings.js";
 import { getStore } from "@netlify/blobs";
 import { createHash, randomUUID, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
@@ -38,7 +45,31 @@ export default async function handler(request) {
     );
   }
 }
+const key = "wanderlust.sqlite";
 export async function route(req, store) {
+  const path = new URL(req.url).pathname;
+  if (!/^\/api\/(data|trips|stays)(\/|$)/.test(path)) return handle(req, store);
+  const previous = await store.getWithMetadata(key, { type: "arrayBuffer" });
+  const db = await openDatabase(previous?.data);
+  try {
+    if (!previous)
+      syncRentals(
+        db,
+        (await store.get("catalog", { type: "json" })) ?? seed(),
+        true,
+      );
+    const save = () =>
+      store.set(
+        key,
+        db.export(),
+        previous ? { onlyIfMatch: previous.etag } : { onlyIfNew: true },
+      );
+    return await handle(req, store, db, save);
+  } finally {
+    db.close();
+  }
+}
+async function handle(req, store, db, save) {
   const url = new URL(req.url),
     method = req.method;
   const [op, id, action, sub] = url.pathname.slice(5).split("/");
@@ -68,13 +99,14 @@ export async function route(req, store) {
     });
   }
   if (method === "GET" && op === "data") {
-    const listings = (await read("catalog")) ?? seed();
+    const listings = readCatalog(db);
     for (const s of listings)
       s.bookings = s.bookings.map((b) =>
         uid === b.user ? b : { start: b.start, end: b.end },
       );
     return reply({
       listings,
+      trips: hotelTrips(db, uid),
       user: account
         ? { _id: uid, name: account.name, saved: account.saved }
         : null,
@@ -140,9 +172,17 @@ export async function route(req, store) {
     return reply();
   }
   check(uid, "Please log in.", 401);
+  if (op === "trips") {
+    const result = changeTrip(db, uid, method, id, b);
+    check(
+      (await save()).modified,
+      "Another change was saved first. Refresh and retry.",
+      409,
+    );
+    return reply(result);
+  }
   check(op === "stays", "Unknown route.", 404);
-  const previous = await store.getWithMetadata("catalog", { type: "json" });
-  const items = previous?.data ?? seed();
+  const items = readCatalog(db);
   const stay = items.find((x) => x._id === id);
   check(stay || (!id && method === "POST"), "Stay not found.", 404);
   const today = new Date().toISOString().slice(0, 10);
@@ -271,11 +311,8 @@ export async function route(req, store) {
         });
     }
   }
-  const result = await store.setJSON(
-    "catalog",
-    items,
-    previous ? { onlyIfMatch: previous.etag } : { onlyIfNew: true },
-  );
+  syncRentals(db, items, true);
+  const result = await save();
   if (!result.modified && newKey) await store.delete(newKey);
   check(
     result.modified,

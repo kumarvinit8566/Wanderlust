@@ -36,6 +36,25 @@ export async function rentalFlow(base, fetch = globalThis.fetch) {
     email: "guest@example.test",
     name: "Guest",
   });
+  const trip = {
+    name: "Example Hotel",
+    place: "Mumbai",
+    start: "2099-01-01",
+    end: "2099-01-04",
+    guests: 2,
+    index: 1,
+    total: 1,
+  };
+  await browser()("trips", trip, "POST", 401);
+  const receipt = await guest("trips", trip);
+  await guest("trips", trip, "POST", 409);
+  assert.equal((await guest("data")).trips[0].id, receipt.id);
+  assert.ok((await guest("data")).trips[0].total > 1);
+  assert.deepEqual((await host("data")).trips, []);
+  await host("trips/" + receipt.id, {}, "DELETE", 404);
+  await guest("trips/" + receipt.id, {}, "DELETE");
+  assert.ok((await guest("data")).trips[0].cancelled_at);
+  await guest("trips", trip);
   const fields = {
     title: "Test cabin",
     place: "India",

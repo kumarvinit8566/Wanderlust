@@ -9,3 +9,4 @@ Wanderlust.zip
 !.env.example
 .netlify/
 site/
+*.sqlite*

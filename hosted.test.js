@@ -1,3 +1,5 @@
+import assert from "node:assert/strict";
+import { openDatabase } from "./src/bookings.js";
 import { rentalFlow } from "./rental-flow.js";
 import test from "node:test";
 import { getStore } from "@netlify/blobs";
@@ -29,4 +31,21 @@ test("Hosted rental lifecycle with Netlify Blobs", async (t) => {
       return Response.json({ error: e.message }, { status: e.status });
     }
   });
+
+  const db = await openDatabase(
+    await store.get("wanderlust.sqlite", { type: "arrayBuffer" }),
+  );
+  try {
+    assert.deepEqual(
+      db.exec(
+        "SELECT kind,COUNT(*),COUNT(cancelled_at) FROM bookings GROUP BY kind ORDER BY kind",
+      )[0].values,
+      [
+        ["hotel", 2, 1],
+        ["rental", 1, 1],
+      ],
+    );
+  } finally {
+    db.close();
+  }
 });
