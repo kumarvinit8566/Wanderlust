@@ -1,4 +1,9 @@
-import { ownerFromLogin, lifetime, requireOwner } from "./src/owner.js";
+import {
+  accountPatch,
+  ownerFromLogin,
+  lifetime,
+  requireOwner,
+} from "./src/owner.js";
 import { localBookings } from "./src/localBookings.js";
 import { hotels } from "./src/hotels.js";
 import express from "express";
@@ -31,6 +36,8 @@ const User = mongoose.model("User", {
   salt: String,
   hash: String,
   saved: [String],
+  suspended: Boolean,
+  sessionVersion: String,
 });
 const Stay = mongoose.model("Stay", {
   owner: String,
@@ -51,8 +58,16 @@ const Stay = mongoose.model("Stay", {
   ],
 });
 await User.init();
-if (process.env.NO_SEED !== "1" && !(await Stay.exists({}))) {
-  await Stay.insertMany(sampleListings());
+if (process.env.NO_SEED !== "1") {
+  const settings = mongoose.connection.collection("settings");
+  if (!(await settings.findOne({ _id: "seeded" }))) {
+    if (!(await Stay.exists({}))) await Stay.insertMany(sampleListings());
+    await settings.updateOne(
+      { _id: "seeded" },
+      { $set: { initialized: true } },
+      { upsert: true },
+    );
+  }
 }
 app.get("/hotels", async (req, res) =>
   res
@@ -85,7 +100,18 @@ function integer(v, max) {
   check(Number.isInteger(+v) && +v > 0 && +v <= max, "Invalid number");
   return +v;
 }
-app.use("/api", (req, res, next) => {
+app.use("/api", async (req, res, next) => {
+  if (req.session.uid && !req.session.owner) {
+    const user = await User.findById(req.session.uid)
+      .select("sessionVersion suspended")
+      .lean();
+    if (
+      !user ||
+      user.suspended ||
+      user.sessionVersion !== req.session.sessionVersion
+    )
+      delete req.session.uid;
+  }
   if (req.session.owner) {
     try {
       requireOwner(req.session.owner);
@@ -128,11 +154,28 @@ async function startOwner(req, res, owner) {
   req.session.cookie.maxAge = lifetime;
   res.set("Cache-Control", "no-store").json({ dashboard: true });
 }
+app.post("/api/admin/users/:id", async (req, res) => {
+  requireOwner(req.session.owner);
+  check(
+    mongoose.isObjectIdOrHexString(req.params.id),
+    "Account not found.",
+    404,
+  );
+  const result = await User.updateOne(
+    { _id: req.params.id, email: { $ne: "@owner" } },
+    { $set: accountPatch(req.body) },
+  );
+  check(result.matchedCount, "Account not found or protected.", 404);
+  res.json({});
+});
 app.get("/api/admin", async (req, res) => {
   requireOwner(req.session.owner);
-  const users = await User.find().select("name email saved").lean();
+  const users = await User.find().select("name email saved suspended").lean();
   for (const u of users)
-    if (u.email === "@owner") u.email = process.env.OWNER_EMAIL;
+    if (u.email === "@owner") {
+      u.isOwner = true;
+      u.email = process.env.OWNER_EMAIL;
+    }
   const stays = await Stay.find().lean();
   res.json(ledger.report(users, stays, req.session.owner.expires));
 });
@@ -200,8 +243,10 @@ app.post(["/api/signup", "/api/login"], async (req, res) => {
       "Invalid email or password.",
       401,
     );
+  check(!user.suspended, "This account is suspended.", 403);
   await promisify(req.session.regenerate.bind(req.session))();
   req.session.uid = String(user._id);
+  req.session.sessionVersion = user.sessionVersion;
   res.json({});
 });
 const upload = multer({
@@ -217,7 +262,11 @@ app.param("stay", async (req, res, next, value) => {
   next();
 });
 function owner(req, res, next) {
-  check(req.stay.owner === id(req), "Only the host can do this.", 403);
+  check(
+    req.session.owner || req.stay.owner === id(req),
+    "Only the host can do this.",
+    403,
+  );
   next();
 }
 async function publish(req, res) {
@@ -232,6 +281,10 @@ async function publish(req, res) {
   };
   check(categories.includes(data.category), "Choose a category.");
   check(req.stay || req.file, "Add a photo.");
+  if (req.stay && data.place !== req.stay.place) {
+    data.lat = null;
+    data.lng = null;
+  }
   const photo = await savePhoto(req.file);
   try {
     if (req.stay) {
@@ -369,7 +422,15 @@ app.delete(path + "/book/:bid", auth, async (req, res) => {
     (
       await Stay.updateOne(
         { _id: req.stay._id },
-        { $pull: { bookings: { user: id(req), _id: req.params.bid } } },
+        {
+          $pull: {
+            bookings: {
+              ...(req.session.owner ? {} : { user: id(req) }),
+              end: { $gt: today() },
+              _id: req.params.bid,
+            },
+          },
+        },
       )
     ).modifiedCount,
     "Reservation not found.",

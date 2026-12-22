@@ -43,6 +43,7 @@ export async function localBookings(Stay) {
         req.method,
         req.params.id,
         req.body,
+        !!req.session.owner,
       );
       persist();
       res.json(result);

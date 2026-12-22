@@ -96,8 +96,28 @@ export async function rentalFlow(base, fetch = globalThis.fetch) {
     JSON.stringify(report),
     /"(salt|digest|hash|password|token|session|cloudId)":/,
   );
-  await admin("logout", {});
-  await admin("admin", undefined, "GET", 403);
+
+  const guestId = report.users.find((u) => u.email === "guest@example.test").id;
+  const ownerId = report.users.find((u) => u.status === "Owner").id;
+  const manage = "admin/users/" + guestId;
+  await host(manage, { action: "suspend" }, "POST", 403);
+  await admin("admin/users/" + ownerId, { action: "suspend" }, "POST", 404);
+  await admin(manage, { action: "rename", name: "Updated Guest" });
+  assert.equal((await guest("data")).user.name, "Updated Guest");
+  const current = report.bookings.find((b) => !b.cancelled_at);
+  await admin("trips/" + current.id, {}, "DELETE");
+  assert.ok((await guest("data")).trips.every((b) => b.cancelled_at));
+  await admin(manage, { action: "suspend" });
+  assert.equal((await guest("data")).user, null);
+  const credentials = {
+    email: "guest@example.test",
+    password: account.password,
+  };
+  await guest("login", credentials, "POST", 403);
+  await admin(manage, { action: "restore" });
+  assert.equal((await guest("data")).user, null);
+  await guest("login", credentials);
+
   const fields = {
     title: "Test cabin",
     place: "India",
@@ -122,6 +142,8 @@ export async function rentalFlow(base, fetch = globalThis.fetch) {
   await guest(path, {}, "DELETE", 403);
   await host(path, { ...fields, price: 250 }, "PUT");
   assert.equal((await listing()).price, 250);
+  await admin(path, { ...fields, title: "Owner update", price: 250 }, "PUT");
+  assert.equal((await listing()).title, "Owner update");
   await guest(path + "/save", { saved: true });
   assert.deepEqual((await guest("data")).user.saved, [stay._id]);
   await guest(path + "/reviews", { stars: 5, comment: "Excellent" });
@@ -137,8 +159,17 @@ export async function rentalFlow(base, fetch = globalThis.fetch) {
   const booking = (await listing()).bookings[0];
   assert.equal(booking.total, 500);
   await host(path, {}, "DELETE", 409);
-  await guest(path + "/book/" + booking._id, {}, "DELETE");
-  await host(path, {}, "DELETE");
+  await admin(path, {}, "DELETE", 409);
+  await host(path + "/book/" + booking._id, {}, "DELETE", 404);
+  await admin(path + "/book/" + booking._id, {}, "DELETE");
+  assert.equal((await listing()).bookings.length, 0);
+  assert.ok(
+    (await admin("admin")).bookings.find((b) => b.id === booking._id)
+      .cancelled_at,
+  );
+  await admin(path, {}, "DELETE");
+  await admin("logout", {});
+  await admin("admin", undefined, "GET", 403);
   assert.ok(!(await guest("data")).listings.some((x) => x._id === stay._id));
   assert.equal((await fetch(base + stay.image)).status, 404);
 }

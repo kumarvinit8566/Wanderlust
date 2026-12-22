@@ -19,7 +19,7 @@ npm ci
 npm start
 ```
 
-The app compiles the client at startup. Restart after editing React or CSS. The default database is wanderlust_portfolio on 127.0.0.1 port 27017. The app adds example stays when the database has no listings. Set NO_SEED=1 to skip this.
+The app compiles the client at startup. Restart after editing React or CSS. The default database is wanderlust_portfolio on 127.0.0.1 port 27017. The app adds example stays once when initializing an empty catalog. Set NO_SEED=1 to skip this.
 
 ## Photo storage
 
@@ -90,7 +90,7 @@ FROM bookings ORDER BY created_at DESC;
 
 ## Owner dashboard
 
-Everyone uses the same Log in form at /?login=1. After signing in, the owner chooses User page or Admin dashboard. The account menu and the dashboard header let the owner switch views. Logout ends the shared session. The dashboard provides read-only access to users, bookings, listings, reviews and wishlists. Select a name to see related records, or search each table by ID, email, name or another displayed value. Sessions expire after 30 minutes.
+Everyone uses the same Log in form at /?login=1. After signing in, the owner chooses User page or Admin dashboard. The account menu and the dashboard header let the owner switch views. Logout ends the shared session. The owner can rename, suspend and restore regular accounts, edit or delete Wanderlust listings, and cancel current or future rental and demo hotel bookings. Suspension invalidates previous sessions. The owner profile is protected. A listing with an active or upcoming reservation cannot be deleted. Cancelled records remain in the booking history. External hotel search results are outside the managed catalog. Reviews and wishlists are read-only. Select a name to see related records, or search each table by ID, email, name or another displayed value. Sessions expire after 30 minutes.
 
 Configure OWNER_EMAIL with the owner’s email address and set OWNER_HASH in the server environment using the salted scrypt value returned by passwordHash in src/owner.js. Use a unique random password and keep it in a password manager. Restart the local server and redeploy Netlify after changing the environment variable. Changing either setting invalidates prior owner sessions. Public signup never assigns owner privileges.
 

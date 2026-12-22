@@ -57,21 +57,25 @@ export function dashboard(accounts, stays, db, expires) {
   const users = accounts.map((u) => ({
     id: String(u._id),
     name: u.name,
+    status: u.isOwner ? "Owner" : u.suspended ? "Suspended" : "Active",
     email: u.email || "Not recorded",
-    saved: u.saved.length,
+    saved: u.saved.filter((id) => properties.has(id)).length,
     bookings: bookings.filter((b) => b.user_id === String(u._id)).length,
   }));
   const wishlists = accounts.flatMap((u) =>
-    u.saved.map((id) => ({
-      user: u.name,
-      user_id: String(u._id),
-      property: properties.get(id) || "Removed listing",
-      property_id: id,
-    })),
+    u.saved
+      .filter((id) => properties.has(id))
+      .map((id) => ({
+        user: u.name,
+        user_id: String(u._id),
+        property: properties.get(id) || "Removed listing",
+        property_id: id,
+      })),
   );
   const listings = stays.map((s) => ({
     id: String(s._id),
     title: s.title,
+    image: s.image,
     host: s.host,
     owner: s.owner,
     place: s.place,
@@ -103,4 +107,23 @@ export async function ownerFromLogin(email, password) {
     if (error.status === 401) return null;
     throw error;
   }
+}
+
+export function accountPatch(body) {
+  if (
+    body?.action === "rename" &&
+    typeof body.name === "string" &&
+    body.name.trim() &&
+    body.name.trim().length <= 40
+  )
+    return { name: body.name.trim() };
+  if (body?.action === "suspend" || body?.action === "restore")
+    return {
+      suspended: body.action === "suspend",
+      sessionVersion: randomBytes(16).toString("hex"),
+    };
+  throw Object.assign(
+    Error("Choose a valid action or enter a name of up to 40 characters."),
+    { status: 400 },
+  );
 }

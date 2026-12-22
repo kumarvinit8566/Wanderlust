@@ -41,7 +41,7 @@ test("Hosted rental lifecycle with Netlify Blobs", async (t) => {
         "SELECT kind,COUNT(*),COUNT(cancelled_at) FROM bookings GROUP BY kind ORDER BY kind",
       )[0].values,
       [
-        ["hotel", 2, 1],
+        ["hotel", 2, 2],
         ["rental", 1, 1],
       ],
     );

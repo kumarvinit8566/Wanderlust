@@ -1,3 +1,4 @@
+import { Controls, Editor } from "./AdminActions.jsx";
 import React, { useState, useEffect, useRef } from "react";
 import {
   Users,
@@ -15,7 +16,11 @@ import {
 import "./admin.css";
 
 const tables = {
-  users: ["Users", Users, ["name", "email", "bookings", "saved", "id"]],
+  users: [
+    "Users",
+    Users,
+    ["name", "status", "email", "bookings", "saved", "id"],
+  ],
   bookings: [
     "Bookings",
     CalendarDays,
@@ -106,13 +111,18 @@ export default function Admin() {
     [page, go] = useState(0),
     [person, select] = useState(null);
 
+  const [edit, openEditor] = useState(null),
+    [notice, notify] = useState("");
+  const hasActions = ["users", "bookings", "listings"].includes(tab);
   const version = useRef(0);
   function change(key) {
+    notify("");
     setTab(key);
     setFilter("");
     go(0);
   }
   function reset() {
+    openEditor(null);
     setData(null);
     select(null);
     change("users");
@@ -125,8 +135,14 @@ export default function Admin() {
       if (path) await request(path, body);
       const result = path === "/logout" ? null : await request();
       if (version.current !== current) return;
-      if (result) setData(result);
-      else {
+      if (result) {
+        setData(result);
+        select((current) =>
+          current
+            ? (result.users.find((u) => u.id === current.id) ?? null)
+            : null,
+        );
+      } else {
         reset();
         location.replace(path === "/logout" ? "/" : "/?login=1");
       }
@@ -254,6 +270,22 @@ export default function Admin() {
             {busy ? "Updating…" : "Refresh"}
           </button>
         </div>
+        {edit && (
+          <Editor
+            edit={edit}
+            close={() => openEditor(null)}
+            refresh={(message) => {
+              notify(message);
+              load();
+            }}
+          />
+        )}
+        {notice && (
+          <div className="scope row" role="status">
+            {notice}
+            <button onClick={() => notify("")}>Dismiss</button>
+          </div>
+        )}
         {person && (
           <div className="scope">
             <strong>{person.name}</strong> · {person.email}{" "}
@@ -312,6 +344,7 @@ export default function Admin() {
                   {columns.map((c) => (
                     <th key={c}>{labels[c] || c.replaceAll("_", " ")}</th>
                   ))}
+                  {hasActions && <th className="manage">Actions</th>}
                 </tr>
               </thead>
               <tbody>
@@ -320,6 +353,16 @@ export default function Admin() {
                     {columns.map((c) => (
                       <td key={c}>{cell(x, c)}</td>
                     ))}
+                    {hasActions && (
+                      <td className="manage">
+                        <Controls
+                          tab={tab}
+                          item={x}
+                          open={openEditor}
+                          busy={busy}
+                        />
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

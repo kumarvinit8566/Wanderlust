@@ -1,4 +1,4 @@
-import { requireOwner, dashboard } from "./owner.js";
+import { requireOwner, dashboard, accountPatch } from "./owner.js";
 import { openDatabase, readCatalog, syncRentals } from "./bookings.js";
 export async function hostedOwner(store, key, seed, session, reply) {
   requireOwner(session);
@@ -10,10 +10,12 @@ export async function hostedOwner(store, key, seed, session, reply) {
     const group = await Promise.all(
       blobs.slice(i, i + 12).map(({ key }) => store.get(key, { type: "json" })),
     );
-    for (const u of group)
+    for (const [index, u] of group.entries())
       if (u)
         users.push({
           _id: u._id,
+          suspended: u.suspended,
+          isOwner: blobs[i + index].key === "profiles/owner",
           name: u.name,
           email: u.email,
           saved: u.saved,
@@ -32,4 +34,28 @@ export async function hostedOwner(store, key, seed, session, reply) {
   } finally {
     db.close();
   }
+}
+
+export async function changeAccount(store, session, id, body) {
+  requireOwner(session);
+  const changes = accountPatch(body);
+  const { blobs } = await store.list();
+  for (const { key } of blobs) {
+    if (!key.startsWith("accounts/")) continue;
+    const entry = await store.getWithMetadata(key, { type: "json" });
+    if (!entry || entry.data._id !== id) continue;
+    const result = await store.setJSON(
+      key,
+      { ...entry.data, ...changes },
+      { onlyIfMatch: entry.etag },
+    );
+    if (!result.modified)
+      throw Object.assign(Error("Account changed. Refresh before retrying."), {
+        status: 409,
+      });
+    return;
+  }
+  throw Object.assign(Error("Account not found or protected."), {
+    status: 404,
+  });
 }

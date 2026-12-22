@@ -42,12 +42,12 @@ export function hotelTrips(db, uid) {
     [uid],
   );
 }
-export function changeTrip(db, uid, method, id, body) {
+export function changeTrip(db, uid, method, id, body, admin = false) {
   requireInput(uid, "Log in first.", 401);
   if (method === "DELETE") {
     db.run(
-      "UPDATE bookings SET cancelled_at=CURRENT_TIMESTAMP WHERE kind='hotel' AND id=? AND user_id=? AND cancelled_at IS NULL",
-      [id, uid],
+      "UPDATE bookings SET cancelled_at=CURRENT_TIMESTAMP WHERE kind='hotel' AND id=? AND (user_id=? OR ?=1) AND check_out>date('now') AND cancelled_at IS NULL",
+      [id, uid, admin ? 1 : 0],
     );
     requireInput(db.getRowsModified() === 1, "Booking not found.", 404);
     return { id };

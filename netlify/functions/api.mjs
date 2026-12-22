@@ -1,6 +1,6 @@
 import { ownerFromLogin, requireOwner, lifetime } from "../../src/owner.js";
 
-import { hostedOwner } from "../../src/hostedOwner.js";
+import { hostedOwner, changeAccount } from "../../src/hostedOwner.js";
 import {
   openDatabase,
   hotelTrips,
@@ -95,7 +95,12 @@ async function handle(req, store, db, save) {
       valid = false;
     }
   }
-  const account = valid ? await read(session.key) : null;
+  let account = valid ? await read(session.key) : null;
+  if (
+    account &&
+    (account.suspended || account.sessionVersion !== session.sessionVersion)
+  )
+    account = null;
   const uid = account?._id;
   if (method === "GET" && op === "photo") {
     check(/^[a-f0-9-]{36}$/.test(id));
@@ -124,7 +129,9 @@ async function handle(req, store, db, save) {
         ? {
             _id: uid,
             name: account.name,
-            saved: account.saved,
+            saved: account.saved.filter((id) =>
+              listings.some((s) => s._id === id),
+            ),
             isOwner: !!session.owner,
           }
         : null,
@@ -142,6 +149,10 @@ async function handle(req, store, db, save) {
   const b = isForm
     ? Object.fromEntries(await req.formData())
     : await req.json();
+  if (op === "admin" && id === "users" && method === "POST") {
+    await changeAccount(store, session?.owner, action, b);
+    return reply();
+  }
   if (op === "logout") {
     if (sessionKey) await store.delete(sessionKey);
     headers["Set-Cookie"] =
@@ -206,6 +217,7 @@ async function handle(req, store, db, save) {
         "Invalid email or password.",
         401,
       );
+    check(!user?.suspended, "This account is suspended.", 403);
     if (user && !user.email) {
       const old = await store.getWithMetadata(key, { type: "json" });
       if (old?.data._id === user._id)
@@ -220,6 +232,7 @@ async function handle(req, store, db, save) {
     await store.setJSON("sessions/" + hash(next), {
       key,
       expires: Date.now() + 604800000,
+      sessionVersion: user?.sessionVersion,
     });
     headers["Set-Cookie"] =
       "wl=" + next + "; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=604800";
@@ -227,7 +240,7 @@ async function handle(req, store, db, save) {
   }
   check(uid, "Please log in.", 401);
   if (op === "trips") {
-    const result = changeTrip(db, uid, method, id, b);
+    const result = changeTrip(db, uid, method, id, b, !!session.owner);
     check(
       (await save()).modified,
       "Another change was saved first. Refresh and retry.",
@@ -262,7 +275,11 @@ async function handle(req, store, db, save) {
     const list = booking ? stay.bookings : stay.reviews;
     if (method === "DELETE") {
       const index = list.findIndex(
-        (x) => x._id === sub && (booking ? x.user : x.author) === uid,
+        (x) =>
+          x._id === sub &&
+          (booking
+            ? x.end > today && (session.owner || x.user === uid)
+            : x.author === uid),
       );
       check(index >= 0, "Item not found.", 404);
       list.splice(index, 1);
@@ -309,7 +326,11 @@ async function handle(req, store, db, save) {
     }
   } else {
     check(!action);
-    check(!stay || stay.owner === uid, "Only the host can do this.", 403);
+    check(
+      !stay || session.owner || stay.owner === uid,
+      "Only the host can do this.",
+      403,
+    );
     if (method === "DELETE") {
       check(
         !stay.bookings.some((x) => x.end > today),
@@ -352,6 +373,10 @@ async function handle(req, store, db, save) {
         await store.set(newKey, bytes, { metadata: { type } });
         removeImage = stay?.image;
         data.image = "/api/photo/" + key;
+      }
+      if (stay && data.place !== stay.place) {
+        data.lat = null;
+        data.lng = null;
       }
       if (stay) Object.assign(stay, data);
       else
