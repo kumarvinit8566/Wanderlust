@@ -17,50 +17,24 @@
   width: 100%;
   font-size: 14px;
 }
-.login-screen {
-  display: grid;
-  place-items: center;
-  padding: 18px;
-  background:
-    linear-gradient(#10182672, #111b28ad),
-    var(--login-photo) center/cover;
-}
-.login-box,
 .console section,
 .metrics button {
   border: 1px solid #e4e7eb;
   border-radius: 18px;
   background: white;
 }
-.login-box {
-  width: min(415px, 100%);
-  padding: 34px;
-}
-.login-box > svg {
-  display: block;
-  margin: 36px 0 14px;
-  color: var(--red);
-}
 .owner h1 {
   font-size: clamp(24px, 3vw, 36px);
   letter-spacing: -1px;
   margin: 12px 0 24px;
 }
-.login-box label,
-.login-box input {
-  display: block;
-  width: 100%;
-}
-.login-box input,
 .tools label {
   border: 1px solid #d3d7dd;
   border-radius: 10px;
   padding: 12px;
   margin: 7px 0 18px;
 }
-.login-box button {
-  width: 100%;
-}
+
 .console .wrap {
   max-width: 1370px;
 }
@@ -232,14 +206,53 @@
   position: relative;
   display: block;
 }
-.login-box .password-input input {
+.dialog .password-input input {
   padding-right: 46px;
 }
-.login-box .password-input button {
+.dialog .password-input button {
   position: absolute;
   right: 0;
   top: 0;
   width: 44px;
   height: 100%;
   color: #576172;
+}
+.choose-view {
+  display: grid;
+  gap: 14px;
+}
+.choose-view p {
+  margin: 12px 0 4px;
+  color: #616977;
+}
+.choose-view button,
+.choose-view a {
+  display: flex;
+  gap: 14px;
+  text-decoration: none;
+  align-items: center;
+  text-align: left;
+  padding: 18px 14px;
+  color: #202637;
+  font-weight: 700;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.choose-view span {
+  flex: 1;
+}
+.choose-view small {
+  font-weight: 400;
+  font-size: 13px;
+}
+.choose-view svg:first-child {
+  color: var(--red);
+}
+.choose-view a:hover,
+.choose-view button:hover {
+  background: #fff6f7;
+  border-color: var(--red);
+}
+.dialog .password-input input[type] {
+  padding-right: 46px;
 }

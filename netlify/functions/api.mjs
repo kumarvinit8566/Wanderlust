@@ -1,5 +1,5 @@
-import { ownerFromLogin } from "../../src/owner.js";
-import { ownerCookie } from "../../src/hostedOwner.js";
+import { ownerFromLogin, requireOwner, lifetime } from "../../src/owner.js";
+
 import { hostedOwner } from "../../src/hostedOwner.js";
 import {
   openDatabase,
@@ -51,8 +51,7 @@ export default async function handler(request) {
 const key = "wanderlust.sqlite";
 export async function route(req, store) {
   const path = new URL(req.url).pathname;
-  if (path === "/api/admin" || path.startsWith("/api/admin/"))
-    return hostedOwner(req, store, key, seed);
+
   if (!/^\/api\/(data|trips|stays)(\/|$)/.test(path)) return handle(req, store);
   const previous = await store.getWithMetadata(key, { type: "arrayBuffer" });
   const db = await openDatabase(previous?.data);
@@ -86,8 +85,17 @@ async function handle(req, store, db, save) {
     ?.match(/(?:^|;\s*)wl=([a-f0-9-]{36})/)?.[1];
   const sessionKey = token && "sessions/" + hash(token);
   const session = sessionKey && (await read(sessionKey));
-  const account =
-    session?.expires > Date.now() ? await read(session.key) : null;
+  if (op === "admin" && method === "GET" && !id)
+    return hostedOwner(store, key, seed, session?.owner, reply);
+  let valid = session?.expires > Date.now();
+  if (session?.owner) {
+    try {
+      requireOwner(session.owner);
+    } catch {
+      valid = false;
+    }
+  }
+  const account = valid ? await read(session.key) : null;
   const uid = account?._id;
   if (method === "GET" && op === "photo") {
     check(/^[a-f0-9-]{36}$/.test(id));
@@ -113,7 +121,12 @@ async function handle(req, store, db, save) {
       listings,
       trips: hotelTrips(db, uid),
       user: account
-        ? { _id: uid, name: account.name, saved: account.saved }
+        ? {
+            _id: uid,
+            name: account.name,
+            saved: account.saved,
+            isOwner: !!session.owner,
+          }
         : null,
     });
   }
@@ -147,7 +160,25 @@ async function handle(req, store, db, save) {
     if (op === "login" && method === "POST" && !isForm) {
       const owner = await ownerFromLogin(email, b.password);
       if (owner) {
-        headers["Set-Cookie"] = await ownerCookie(store, owner);
+        const profile = "profiles/owner";
+        if (!(await read(profile)))
+          await store.setJSON(
+            profile,
+            { _id: randomUUID(), name: "Owner", email, saved: [] },
+            { onlyIfNew: true },
+          );
+        const next = randomUUID();
+        await store.setJSON("sessions/" + hash(next), {
+          key: profile,
+          owner,
+          expires: owner.expires,
+        });
+        if (sessionKey) await store.delete(sessionKey);
+        headers["Set-Cookie"] =
+          "wl=" +
+          next +
+          "; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=" +
+          lifetime / 1000;
         return reply({ dashboard: true });
       }
     }
@@ -184,6 +215,7 @@ async function handle(req, store, db, save) {
           { onlyIfMatch: old.etag },
         );
     }
+    if (sessionKey) await store.delete(sessionKey);
     const next = randomUUID();
     await store.setJSON("sessions/" + hash(next), {
       key,

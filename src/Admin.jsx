@@ -9,9 +9,6 @@ import {
   RefreshCw,
   ArrowLeft,
   Search,
-  ShieldCheck,
-  Eye,
-  EyeOff,
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
@@ -78,16 +75,19 @@ const labels = {
   cancelled_at: "Cancelled (UTC)",
 };
 async function request(path = "", body) {
-  const response = await fetch("/api/admin" + path, {
-    cache: "no-store",
-    ...(body
-      ? {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        }
-      : {}),
-  });
+  const response = await fetch(
+    path === "/logout" ? "/api/logout" : "/api/admin",
+    {
+      cache: "no-store",
+      ...(body
+        ? {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          }
+        : {}),
+    },
+  );
   if (response.status === 403 && !body) return null;
   if (!response.ok)
     throw Error(
@@ -105,7 +105,7 @@ export default function Admin() {
     [filter, setFilter] = useState(""),
     [page, go] = useState(0),
     [person, select] = useState(null);
-  const [visible, togglePassword] = useState(false);
+
   const version = useRef(0);
   function change(key) {
     setTab(key);
@@ -125,16 +125,10 @@ export default function Admin() {
       if (path) await request(path, body);
       const result = path === "/logout" ? null : await request();
       if (version.current !== current) return;
-      const redirected = new URLSearchParams(location.search).has("signin");
-      if (redirected) history.replaceState(null, "", location.pathname);
-      togglePassword(false);
       if (result) setData(result);
       else {
         reset();
-        if (path === "/login" || redirected)
-          showError(
-            "Login succeeded, but the session cookie was blocked. Open this site in a browser with cookies enabled and try again.",
-          );
+        location.replace(path === "/logout" ? "/" : "/?login=1");
       }
     } catch (e) {
       if (current === version.current) {
@@ -168,7 +162,7 @@ export default function Admin() {
         version.current++;
         working(false);
         reset();
-        showError("Your session expired. Log in again.");
+        location.replace("/?login=1");
       },
       Math.max(data.expires - Date.now(), 0),
     );
@@ -177,58 +171,22 @@ export default function Admin() {
   const home = (
     <a href="/">
       <ArrowLeft size={17} />
-      Wanderlust
+      User page
     </a>
   );
   if (!data)
     return (
-      <main
-        className="owner login-screen"
-        style={{ "--login-photo": "url(/photos/0.jpg)" }}
-      >
-        <div className="login-box">
+      <main className="owner">
+        <div className="wrap">
           {home}
-          <ShieldCheck size={42} />
-          <h1>Owner login</h1>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              load("/login", Object.fromEntries(new FormData(e.currentTarget)));
-            }}
-          >
-            <label>
-              Owner email
-              <input
-                type="email"
-                autoComplete="username"
-                name="username"
-                required
-              />
-            </label>
-            <label>
-              Password
-              <span className="password-input">
-                <input
-                  name="password"
-                  autoComplete="current-password"
-                  type={visible ? "text" : "password"}
-                  required
-                  maxLength={128}
-                />
-                <button
-                  type="button"
-                  aria-label={visible ? "Hide password" : "Show password"}
-                  onClick={() => togglePassword((v) => !v)}
-                >
-                  {visible ? <EyeOff size={19} /> : <Eye size={19} />}
-                </button>
-              </span>
-            </label>
-            {error && <p role="alert">{error}</p>}
-            <button className="primary" disabled={busy}>
-              {busy ? "Please wait…" : "Open dashboard"}
-            </button>
-          </form>
+          {error ? (
+            <>
+              <p role="alert">{error}</p>
+              <button onClick={() => load()}>Retry</button>
+            </>
+          ) : (
+            <p>Checking your session…</p>
+          )}
         </div>
       </main>
     );

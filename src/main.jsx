@@ -4,6 +4,9 @@ import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Heart,
+  Eye,
+  EyeOff,
+  LayoutDashboard,
   MapPin,
   CalendarDays,
   Users,
@@ -119,6 +122,7 @@ function App() {
     user: null,
     listings: null,
   });
+  const [visible, reveal] = useState(false);
   const [page, go] = useState("Explore"),
     [modal, show] = useState(""),
     [menu, toggle] = useState(false),
@@ -149,7 +153,16 @@ function App() {
   }
   const refresh = () => api("data").then(data);
   useEffect(() => {
+    if (new URLSearchParams(location.search).has("login")) {
+      history.replaceState(null, "", "/");
+      open("Log in");
+    }
     refresh().catch(() => error("Unable to load stays. Please reload."));
+    function restore(event) {
+      if (event.persisted) location.reload();
+    }
+    window.addEventListener("pageshow", restore);
+    return () => window.removeEventListener("pageshow", restore);
   }, []);
   useEffect(() => {
     document.body.style.overflow = modal ? "hidden" : "";
@@ -164,10 +177,12 @@ function App() {
     return () => window.removeEventListener("keydown", escape);
   }, [modal]);
   function open(m, x) {
+    reveal(false);
     toggle(false);
     pop(false);
     error("");
-    if (!["Book demo stay", "Sign up", "Log in"].includes(m)) setHotel(null);
+    if (!["Book demo stay", "Sign up", "Log in", "Choose a view"].includes(m))
+      setHotel(null);
     show(m);
     if (x) {
       pick(x._id);
@@ -200,7 +215,11 @@ function App() {
     try {
       const result = await api(url, body, method);
       if (url === "login" && result.dashboard) {
-        window.location.assign("/admin/?signin=1");
+        const session = await api("data");
+        if (!session.user?.isOwner)
+          throw Error("Please enable cookies and log in again.");
+        data(session);
+        open("Choose a view");
         return;
       }
       await refresh();
@@ -331,9 +350,12 @@ function App() {
             </button>
             {menu && (
               <div className="dropdown">
-                <a className="owner-entry" href="/admin/">
-                  Owner dashboard
-                </a>
+                {user?.isOwner && (
+                  <a className="owner-entry" href="/admin/">
+                    <LayoutDashboard size={19} />
+                    Admin dashboard
+                  </a>
+                )}
                 {user ? (
                   <>
                     <strong>{user.name}</strong>
@@ -645,6 +667,26 @@ function App() {
               </button>
             </div>
             {err && <p role="alert">{err}</p>}
+            {modal === "Choose a view" && user?.isOwner && (
+              <div className="choose-view">
+                <p>Where would you like to go?</p>
+                <button onClick={() => open(hotel ? "Book demo stay" : "")}>
+                  <Compass />
+                  <span>
+                    User page<small>Explore stays, wishlists and trips</small>
+                  </span>
+                  <ChevronRight />
+                </button>
+                <a href="/admin/">
+                  <LayoutDashboard />
+                  <span>
+                    Admin dashboard
+                    <small>View users, bookings and listings</small>
+                  </span>
+                  <ChevronRight />
+                </a>
+              </div>
+            )}
             {modal === "Book demo stay" && hotel && (
               <>
                 <h3>{hotel.name}</h3>
@@ -704,17 +746,34 @@ function App() {
                 )}
                 <label>
                   Email
-                  <input name="email" type="email" required />
+                  <input
+                    name="email"
+                    type="email"
+                    autoComplete="username"
+                    required
+                  />
                 </label>
                 <label>
                   Password
-                  <input
-                    type="password"
-                    name="password"
-                    minLength="8"
-                    required
-                    placeholder="At least 8 characters"
-                  />
+                  <span className="password-input">
+                    <input
+                      autoComplete={
+                        modal === "Log in" ? "current-password" : "new-password"
+                      }
+                      type={visible ? "text" : "password"}
+                      name="password"
+                      minLength="8"
+                      required
+                      placeholder="At least 8 characters"
+                    />
+                    <button
+                      type="button"
+                      aria-label={visible ? "Hide password" : "Show password"}
+                      onClick={() => reveal(!visible)}
+                    >
+                      {visible ? <EyeOff size={19} /> : <Eye size={19} />}
+                    </button>
+                  </span>
                 </label>
                 <button disabled={busy} className="primary">
                   {modal}

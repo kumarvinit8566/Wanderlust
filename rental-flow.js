@@ -27,12 +27,6 @@ export async function rentalFlow(base, fetch = globalThis.fetch) {
   process.env.OWNER_HASH = await passwordHash(secret);
   const admin = browser();
   await admin("admin", undefined, "GET", 403);
-  await admin(
-    "admin/login",
-    { username: "owner@example.test", password: "wrong" },
-    "POST",
-    401,
-  );
   const homepage = browser();
   await homepage(
     "login",
@@ -46,8 +40,12 @@ export async function rentalFlow(base, fetch = globalThis.fetch) {
       .dashboard,
     true,
   );
+  const ownerData = await homepage("data");
+  assert.equal(ownerData.user.isOwner, true);
+  assert.equal(ownerData.user.name, "Owner");
   await homepage("admin");
-  await homepage("admin/logout", {});
+  await homepage("logout", {});
+  assert.equal((await homepage("data")).user, null);
   await homepage("admin", undefined, "GET", 403);
   const host = browser(),
     guest = browser();
@@ -83,19 +81,14 @@ export async function rentalFlow(base, fetch = globalThis.fetch) {
   await guest("trips/" + receipt.id, {}, "DELETE");
   assert.ok((await guest("data")).trips[0].cancelled_at);
   await guest("trips", trip);
+  assert.equal((await host("data")).user.isOwner, false);
   await host("admin", undefined, "GET", 403);
-  await admin("admin/login", {
-    username: "owner@example.test",
+  await admin("login", {
+    email: "owner@example.test",
     password: secret,
   });
   const report = await admin("admin");
-  await browser()(
-    "admin/login",
-    { username: "owner", password: secret },
-    "POST",
-    401,
-  );
-  assert.equal(report.users.length, 2);
+  assert.equal(report.users.length, 3);
   assert.ok(report.users.some((u) => u.email === "guest@example.test"));
   assert.equal(report.bookings.length, 2);
   assert.equal(report.bookings.filter((b) => b.cancelled_at).length, 1);
@@ -103,7 +96,7 @@ export async function rentalFlow(base, fetch = globalThis.fetch) {
     JSON.stringify(report),
     /"(salt|digest|hash|password|token|session|cloudId)":/,
   );
-  await admin("admin/logout", {});
+  await admin("logout", {});
   await admin("admin", undefined, "GET", 403);
   const fields = {
     title: "Test cabin",

@@ -1,52 +1,10 @@
-import { createHash, randomUUID } from "node:crypto";
-import {
-  authenticateOwner,
-  requireOwner,
-  dashboard,
-  lifetime,
-} from "./owner.js";
+import { requireOwner, dashboard } from "./owner.js";
 import { openDatabase, readCatalog, syncRentals } from "./bookings.js";
-
-const tokenKey = (token) =>
-  "owners/" + createHash("sha256").update(token).digest("hex");
-const cookie = "; Path=/api/admin; HttpOnly; Secure; SameSite=Strict; Max-Age=";
-export async function ownerCookie(store, session, token) {
-  const next = randomUUID();
-  await store.setJSON(tokenKey(next), session);
-  if (token) await store.delete(tokenKey(token));
-  return "wl_owner=" + next + cookie + lifetime / 1000;
-}
-export async function hostedOwner(req, store, key, seed) {
-  const url = new URL(req.url);
-  const headers = { "Cache-Control": "private, no-store" };
-  const reply = (data) => Response.json(data, { headers });
-  const token = req.headers
-    .get("cookie")
-    ?.match(/(?:^|;\s*)wl_owner=([a-f0-9-]{36})/)?.[1];
-  if (req.method === "POST") {
-    if (
-      (req.headers.has("origin") && req.headers.get("origin") !== url.origin) ||
-      !req.headers.get("content-type")?.startsWith("application/json")
-    )
-      return Response.json({ error: "Invalid request." }, { status: 403 });
-    if (url.pathname === "/api/admin/logout") {
-      if (token) await store.delete(tokenKey(token));
-      headers["Set-Cookie"] = "wl_owner=" + cookie + "0";
-      return reply({});
-    }
-    if (url.pathname === "/api/admin/login") {
-      const session = await authenticateOwner(await req.json());
-      headers["Set-Cookie"] = await ownerCookie(store, session, token);
-      return reply({});
-    }
-  }
-  if (req.method !== "GET" || url.pathname !== "/api/admin")
-    return new Response(null, { status: 404 });
-  const session = token && (await store.get(tokenKey(token), { type: "json" }));
+export async function hostedOwner(store, key, seed, session, reply) {
   requireOwner(session);
   const users = [];
-  const blobs = (await store.list()).blobs.filter(({ key }) =>
-    key.startsWith("accounts/"),
+  const blobs = (await store.list()).blobs.filter(
+    ({ key }) => key.startsWith("accounts/") || key === "profiles/owner",
   );
   for (let i = 0; i < blobs.length; i += 12) {
     const group = await Promise.all(

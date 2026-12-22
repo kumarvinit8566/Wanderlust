@@ -1,8 +1,4 @@
-import {
-  ownerFromLogin,
-  authenticateOwner,
-  requireOwner,
-} from "./src/owner.js";
+import { ownerFromLogin, lifetime, requireOwner } from "./src/owner.js";
 import { localBookings } from "./src/localBookings.js";
 import { hotels } from "./src/hotels.js";
 import express from "express";
@@ -89,6 +85,17 @@ function integer(v, max) {
   check(Number.isInteger(+v) && +v > 0 && +v <= max, "Invalid number");
   return +v;
 }
+app.use("/api", (req, res, next) => {
+  if (req.session.owner) {
+    try {
+      requireOwner(req.session.owner);
+    } catch {
+      delete req.session.uid;
+      delete req.session.owner;
+    }
+  }
+  next();
+});
 const id = (req) => req.session.uid;
 const auth = (req, res, next) => {
   check(id(req), "Please log in.", 401);
@@ -108,24 +115,24 @@ app.use("/api/admin", (req, res, next) => {
     );
   next();
 });
-app.post("/api/admin/login", async (req, res) => {
-  const owner = await authenticateOwner(req.body);
-  return startOwner(req, res, owner);
-});
 async function startOwner(req, res, owner) {
-  const uid = req.session.uid;
+  // The internal profile has no public signup address or password.
+  const profile = await User.findOneAndUpdate(
+    { email: "@owner" },
+    { $setOnInsert: { name: "Owner", saved: [] } },
+    { upsert: true, returnDocument: "after" },
+  );
   await promisify(req.session.regenerate.bind(req.session))();
-  req.session.uid = uid;
+  req.session.uid = String(profile._id);
   req.session.owner = owner;
+  req.session.cookie.maxAge = lifetime;
   res.set("Cache-Control", "no-store").json({ dashboard: true });
 }
-app.post("/api/admin/logout", (req, res) => {
-  delete req.session.owner;
-  res.json({});
-});
 app.get("/api/admin", async (req, res) => {
   requireOwner(req.session.owner);
   const users = await User.find().select("name email saved").lean();
+  for (const u of users)
+    if (u.email === "@owner") u.email = process.env.OWNER_EMAIL;
   const stays = await Stay.find().lean();
   res.json(ledger.report(users, stays, req.session.owner.expires));
 });
@@ -133,8 +140,9 @@ app.post("/api/trips", auth, ledger.change);
 app.delete("/api/trips/:id", auth, ledger.change);
 app.get("/api/data", async (req, res) => {
   const user = id(req)
-    ? await User.findById(id(req)).select("name saved")
+    ? await User.findById(id(req)).select("name saved").lean()
     : null;
+  if (user) user.isOwner = !!req.session.owner;
   const listings = await Stay.find().sort({ _id: -1 }).lean();
   listings.sort((a, b) =>
     a.owner === "demo" && b.owner === "demo"
