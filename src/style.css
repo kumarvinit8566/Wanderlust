@@ -915,3 +915,27 @@ textarea {
     justify-self: start;
   }
 }
+.photo-strip {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0;
+  overflow: auto;
+}
+.photo-strip button {
+  flex: none;
+  border-radius: 10px;
+  padding: 2px;
+  border: 2px solid transparent;
+}
+.photo-strip button[aria-pressed="true"] {
+  border-color: var(--red);
+}
+.photo-strip img,
+.editor .photo-strip img {
+  height: 58px;
+  width: 72px;
+  border-radius: 8px;
+  object-fit: cover;
+  margin: 0;
+  flex: none;
+}

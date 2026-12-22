@@ -1,3 +1,4 @@
+import { inventory, quote } from "./src/inventory.js";
 import {
   accountPatch,
   ownerFromLogin,
@@ -49,12 +50,22 @@ const Stay = mongoose.model("Stay", {
   capacity: Number,
   description: String,
   image: String,
+  images: [String],
+  cloudIds: [String],
+  roomCount: Number,
   cloudId: String,
   lat: Number,
   lng: Number,
   reviews: [{ author: String, name: String, stars: Number, comment: String }],
   bookings: [
-    { user: String, start: String, end: String, guests: Number, total: Number },
+    {
+      user: String,
+      start: String,
+      end: String,
+      rooms: Number,
+      guests: Number,
+      total: Number,
+    },
   ],
 });
 await User.init();
@@ -176,7 +187,7 @@ app.get("/api/admin", async (req, res) => {
       u.isOwner = true;
       u.email = process.env.OWNER_EMAIL;
     }
-  const stays = await Stay.find().lean();
+  const stays = await Stay.find().sort({ _id: -1 }).lean();
   res.json(ledger.report(users, stays, req.session.owner.expires));
 });
 app.post("/api/trips", auth, ledger.change);
@@ -194,8 +205,11 @@ app.get("/api/data", async (req, res) => {
   );
   for (const s of listings) {
     delete s.cloudId;
+    delete s.cloudIds;
     s.bookings = s.bookings.map((b) =>
-      b.user === id(req) ? b : { start: b.start, end: b.end },
+      b.user === id(req)
+        ? b
+        : { start: b.start, end: b.end, rooms: b.rooms || 1 },
     );
   }
   res
@@ -250,8 +264,8 @@ app.post(["/api/signup", "/api/login"], async (req, res) => {
   res.json({});
 });
 const upload = multer({
-  limits: { fileSize: 8 * 1024 * 1024, files: 1, fields: 12 },
-}).single("photo");
+  limits: { fileSize: 8 * 1024 * 1024, files: 5, fields: 12 },
+}).array("photo", 5);
 app.param("stay", async (req, res, next, value) => {
   check(
     mongoose.isObjectIdOrHexString(value) &&
@@ -269,6 +283,17 @@ function owner(req, res, next) {
   );
   next();
 }
+async function discardImages(stay) {
+  const images = stay.images?.length ? stay.images : [stay.image];
+  await Promise.all(
+    images.map((image, i) =>
+      discard({
+        image,
+        cloudId: stay.cloudIds?.[i] ?? (i === 0 ? stay.cloudId : null),
+      }),
+    ),
+  );
+}
 async function publish(req, res) {
   const b = req.body;
   const data = {
@@ -280,44 +305,39 @@ async function publish(req, res) {
     description: field(b.description, 1500),
   };
   check(categories.includes(data.category), "Choose a category.");
-  check(req.stay || req.file, "Add a photo.");
+  inventory(data, b, req.stay, !!req.session.owner);
+  check(req.stay || req.files?.length, "Add a photo.");
+  check(
+    !req.files || req.files.reduce((n, f) => n + f.size, 0) <= 8 * 1024 * 1024,
+    "Choose up to 8 MB of photos combined.",
+  );
   if (req.stay && data.place !== req.stay.place) {
     data.lat = null;
     data.lng = null;
   }
-  const photo = await savePhoto(req.file);
+  const photos = [];
   try {
+    for (const file of req.files || []) photos.push(await savePhoto(file));
+    if (photos.length)
+      Object.assign(data, photos[0], {
+        images: photos.map((p) => p.image),
+        cloudIds: photos.map((p) => p.cloudId),
+      });
     if (req.stay) {
       const updated = await Stay.findOneAndUpdate(
-        {
-          _id: req.stay._id,
-          image: req.stay.image,
-          bookings: {
-            $not: {
-              $elemMatch: {
-                guests: { $gt: data.capacity },
-                end: { $gt: today() },
-              },
-            },
-          },
-        },
-        { ...data, ...photo },
+        { _id: req.stay._id, __v: req.stay.__v },
+        { $set: data, $inc: { __v: 1 } },
       );
-      check(
-        updated,
-        "Listing changed or capacity conflicts with a booking.",
-        409,
-      );
-      if (photo) await discard(updated);
+      check(updated, "This property has changed. Refresh and try again.", 409);
+      if (photos.length) await discardImages(updated);
     } else
       await Stay.create({
         ...data,
-        ...photo,
         owner: id(req),
         host: (await User.findById(id(req))).name,
       });
   } catch (e) {
-    await discard(photo);
+    await Promise.all(photos.map(discard));
     throw e;
   }
   res.json({});
@@ -332,7 +352,7 @@ app.delete(path, auth, owner, async (req, res) => {
     "bookings.end": { $not: { $gt: today() } },
   });
   check(deleted, "Cannot delete a stay with upcoming reservations.", 409);
-  await discard(deleted);
+  await discardImages(deleted);
   await User.updateMany(
     { saved: req.params.stay },
     { $pull: { saved: req.params.stay } },
@@ -382,7 +402,7 @@ app.delete(path + "/reviews/:rid", auth, async (req, res) => {
 });
 app.post(path + "/book", auth, async (req, res) => {
   const { start, end } = req.body;
-  const guests = integer(req.body.guests, req.stay.capacity);
+  const guests = integer(req.body.guests, 50);
   check(
     [start, end].every(
       (d) =>
@@ -396,18 +416,18 @@ app.post(path + "/book", auth, async (req, res) => {
     "Check your dates.",
   );
   check(req.stay.owner !== id(req), "Hosts cannot book their own stay.");
-  const total =
-    ((Date.parse(end) - Date.parse(start)) / 86400000) * req.stay.price;
+  const { rooms, total } = quote(req.stay, {
+    start,
+    end,
+    guests,
+    rooms: req.body.rooms,
+  });
   const result = await Stay.updateOne(
+    { _id: req.stay._id, __v: req.stay.__v },
     {
-      _id: req.stay._id,
-      price: req.stay.price,
-      capacity: { $gte: guests },
-      bookings: {
-        $not: { $elemMatch: { start: { $lt: end }, end: { $gt: start } } },
-      },
+      $push: { bookings: { user: id(req), start, end, guests, rooms, total } },
+      $inc: { __v: 1 },
     },
-    { $push: { bookings: { user: id(req), start, end, guests, total } } },
   );
   check(
     result.modifiedCount,
@@ -418,19 +438,16 @@ app.post(path + "/book", auth, async (req, res) => {
   res.json({});
 });
 app.delete(path + "/book/:bid", auth, async (req, res) => {
+  const match = {
+    ...(req.session.owner ? {} : { user: id(req) }),
+    end: { $gt: today() },
+    _id: req.params.bid,
+  };
   check(
     (
       await Stay.updateOne(
-        { _id: req.stay._id },
-        {
-          $pull: {
-            bookings: {
-              ...(req.session.owner ? {} : { user: id(req) }),
-              end: { $gt: today() },
-              _id: req.params.bid,
-            },
-          },
-        },
+        { _id: req.stay._id, bookings: { $elemMatch: match } },
+        { $inc: { __v: 1 }, $pull: { bookings: match } },
       )
     ).modifiedCount,
     "Reservation not found.",

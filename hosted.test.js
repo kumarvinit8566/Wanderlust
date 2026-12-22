@@ -42,7 +42,7 @@ test("Hosted rental lifecycle with Netlify Blobs", async (t) => {
       )[0].values,
       [
         ["hotel", 2, 2],
-        ["rental", 1, 1],
+        ["rental", 5, 5],
       ],
     );
   } finally {

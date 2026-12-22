@@ -168,6 +168,55 @@ export async function rentalFlow(base, fetch = globalThis.fetch) {
       .cancelled_at,
   );
   await admin(path, {}, "DELETE");
+
+  const hotel = {
+    ...fields,
+    title: "Demo Hotel",
+    category: "Hotels",
+    roomCount: 3,
+    capacity: 2,
+    price: 1200,
+  };
+  const upload = new FormData();
+  for (const [k, v] of Object.entries(hotel)) upload.append(k, v);
+  for (const n of [22, 21])
+    upload.append(
+      "photo",
+      new Blob([await readFile("public/photos/" + n + ".jpg")]),
+      n + ".jpg",
+    );
+  await host("stays", upload, "POST", 403);
+  await admin("stays", upload);
+  const property = await listing();
+  assert.equal(property.images.length, 2);
+  for (const photo of property.images)
+    assert.equal((await fetch(base + photo)).status, 200);
+  const hotelPath = "stays/" + property._id;
+  await guest(hotelPath + "/book", { ...dates, guests: 3, rooms: 2 });
+  const first = (await listing()).bookings[0];
+  assert.equal(first.total, 4800);
+  assert.equal(first.rooms, 2);
+  await host(hotelPath + "/book", { ...dates, rooms: 1 });
+  await guest(hotelPath + "/book", dates, "POST", 409);
+  await admin(hotelPath, { ...hotel, roomCount: 2 }, "PUT", 409);
+  await admin(hotelPath + "/book/" + first._id, {}, "DELETE");
+  await guest(hotelPath + "/book", { ...dates, rooms: 2 });
+  await guest(hotelPath + "/book", {
+    ...dates,
+    start: dates.end,
+    end: "2099-05-04",
+    guests: 3,
+    rooms: 3,
+  });
+  for (const row of (await admin("admin")).bookings.filter(
+    (b) => b.property_id === property._id && !b.cancelled_at,
+  ))
+    await admin(hotelPath + "/book/" + row.id, {}, "DELETE");
+  await admin(hotelPath, { ...hotel, roomCount: 0 }, "PUT");
+  await guest(hotelPath + "/book", dates, "POST", 409);
+  await admin(hotelPath, {}, "DELETE");
+  for (const photo of property.images)
+    assert.equal((await fetch(base + photo)).status, 404);
   await admin("logout", {});
   await admin("admin", undefined, "GET", 403);
   assert.ok(!(await guest("data")).listings.some((x) => x._id === stay._id));

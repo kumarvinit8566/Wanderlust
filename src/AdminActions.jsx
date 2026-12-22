@@ -45,15 +45,18 @@ export function Editor({ edit, close, refresh }) {
   }, []);
   const cancel = title === "Cancel booking",
     remove = title === "Delete",
-    listing = title === "Edit listing",
+    creating = title === "Add hotel",
+    listing = creating || title === "Edit listing",
     rename = title === "Rename";
-  const target = cancel
-    ? item.kind === "hotel"
-      ? "trips/" + item.id
-      : "stays/" + item.property_id + "/book/" + item.id
-    : remove || listing
-      ? "stays/" + item.id
-      : "admin/users/" + item.id;
+  const target = creating
+    ? "stays"
+    : cancel
+      ? item.kind === "hotel"
+        ? "trips/" + item.id
+        : "stays/" + item.property_id + "/book/" + item.id
+      : remove || listing
+        ? "stays/" + item.id
+        : "admin/users/" + item.id;
   const explanation = cancel
     ? "This will cancel the Wanderlust reservation and keep its history. No external hotel will be contacted."
     : remove
@@ -67,7 +70,13 @@ export function Editor({ edit, close, refresh }) {
     show("");
     try {
       const r = await fetch("/api/" + target, {
-        method: listing ? "PUT" : cancel || remove ? "DELETE" : "POST",
+        method: creating
+          ? "POST"
+          : listing
+            ? "PUT"
+            : cancel || remove
+              ? "DELETE"
+              : "POST",
         headers: listing ? {} : { "Content-Type": "application/json" },
         body: listing
           ? form
@@ -84,17 +93,19 @@ export function Editor({ edit, close, refresh }) {
         throw Error((await r.json()).error || "Could not save. Try again.");
       close();
       refresh(
-        listing
-          ? "Listing updated"
-          : remove
-            ? "Listing deleted"
-            : cancel
-              ? "Booking cancelled"
-              : rename
-                ? "Name updated"
-                : title === "Restore"
-                  ? "Account restored"
-                  : "Account suspended",
+        creating
+          ? "Hotel published"
+          : listing
+            ? "Listing updated"
+            : remove
+              ? "Listing deleted"
+              : cancel
+                ? "Booking cancelled"
+                : rename
+                  ? "Name updated"
+                  : title === "Restore"
+                    ? "Account restored"
+                    : "Account suspended",
       );
     } catch (e) {
       show(e.message);
@@ -119,10 +130,12 @@ export function Editor({ edit, close, refresh }) {
       </div>
       {error && <p role="alert">{error}</p>}
       {listing ? (
-        <>
-          <img src={item.image} alt={item.title} />
-          <ListingForm item={item} busy={busy} submit={save} />
-        </>
+        <ListingForm
+          creating={creating}
+          item={item}
+          busy={busy}
+          submit={save}
+        />
       ) : (
         <form
           onSubmit={(e) => {

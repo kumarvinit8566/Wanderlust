@@ -143,6 +143,7 @@ export const categories = [
   "City",
   "Camping",
   "Tropical",
+  "Hotels",
 ];
 
 export function sampleListings() {

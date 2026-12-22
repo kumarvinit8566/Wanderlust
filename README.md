@@ -90,6 +90,10 @@ FROM bookings ORDER BY created_at DESC;
 
 ## Owner dashboard
 
+Choose **Listings → Add hotel**. Enter a name, location, description, nightly INR price per room, guests per room and total room count. Select 1–5 JPEG, PNG or WebP photos (4 MB combined on Netlify, 8 MB locally). The first photo is the cover. Choose **Publish hotel** to add it to Explore. Editing with new photos replaces the gallery.
+
+**Free today** shows rooms remaining out of total inventory. Each reservation holds rooms from check-in until checkout, and cancellation releases them. Prices multiply by rooms and nights. Inventory cannot drop below existing commitments. Set it to zero to pause an unbooked hotel. These are demo reservations within Wanderlust.
+
 Everyone uses the same Log in form at /?login=1. After signing in, the owner chooses User page or Admin dashboard. The account menu and the dashboard header let the owner switch views. Logout ends the shared session. The owner can rename, suspend and restore regular accounts, edit or delete Wanderlust listings, and cancel current or future rental and demo hotel bookings. Suspension invalidates previous sessions. The owner profile is protected. A listing with an active or upcoming reservation cannot be deleted. Cancelled records remain in the booking history. External hotel search results are outside the managed catalog. Reviews and wishlists are read-only. Select a name to see related records, or search each table by ID, email, name or another displayed value. Sessions expire after 30 minutes.
 
 Configure OWNER_EMAIL with the owner’s email address and set OWNER_HASH in the server environment using the salted scrypt value returned by passwordHash in src/owner.js. Use a unique random password and keep it in a password manager. Restart the local server and redeploy Netlify after changing the environment variable. Changing either setting invalidates prior owner sessions. Public signup never assigns owner privileges.

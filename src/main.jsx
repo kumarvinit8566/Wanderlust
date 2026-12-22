@@ -1,3 +1,4 @@
+import { available } from "./inventory.js";
 import ListingForm from "./ListingForm.jsx";
 import Admin from "./Admin.jsx";
 import HotelResults from "./HotelResults.jsx";
@@ -52,6 +53,7 @@ const icons = [
   Building2,
   Tent,
   Sun,
+  Hotel,
 ];
 const money = (n) => "₹" + n.toLocaleString("en-IN");
 const today = new Date().toISOString().slice(0, 10);
@@ -129,6 +131,7 @@ function App() {
     [menu, toggle] = useState(false),
     [err, error] = useState(""),
     [busy, lock] = useState(false);
+  const [photo, showPhoto] = useState(0);
   const [selected, pick] = useState(""),
     [slide, move] = useState(0),
     [cat, category] = useState("All stays"),
@@ -186,8 +189,13 @@ function App() {
       setHotel(null);
     show(m);
     if (x) {
+      showPhoto(0);
       pick(x._id);
-      book({ ...query, guests: query.guests || 1 });
+      book({
+        ...query,
+        guests: query.guests || 1,
+        rooms: Math.ceil((query.guests || 1) / x.capacity),
+      });
     }
   }
   function reset() {
@@ -235,6 +243,7 @@ function App() {
   const path = "stays/" + selected;
   const nights =
     (Date.parse(booking.end) - Date.parse(booking.start)) / 86400000;
+  const free = s ? available(s, booking.start, booking.end) : 0;
   const results = (listings || []).filter((x) => {
     if (page === "Wishlists") return saved(x);
     if (page === "My listings") return mine(x);
@@ -245,12 +254,11 @@ function App() {
         .join(" ")
         .toLowerCase()
         .includes(query.place.trim().toLowerCase()) &&
-      x.capacity >= query.guests &&
+      available(x, query.start, query.end) * x.capacity >=
+        Math.max(1, query.guests) &&
       x.price >= Number(filter.min || 0) &&
       x.price <= Number(filter.max || Infinity) &&
-      (!filter.top || Number(rating(x)) >= 4.5) &&
-      (!query.start ||
-        !x.bookings.some((b) => b.start < query.end && b.end > query.start))
+      (!filter.top || Number(rating(x)) >= 4.5)
     );
   });
   if (filter.sort)
@@ -594,7 +602,13 @@ function App() {
                 </div>
                 <small>{x.title}</small>
                 <div>
-                  <b>{money(x.price)}</b> / night
+                  <b>{money(x.price)}</b> /{" "}
+                  {x.category === "Hotels" ? "room / " : ""}night{" "}
+                  {x.category === "Hotels" && query.start && (
+                    <small>
+                      {available(x, query.start, query.end)} rooms available
+                    </small>
+                  )}
                 </div>
               </button>
               {heart(x)}
@@ -605,7 +619,8 @@ function App() {
                     <div key={b._id} className="trip">
                       {b.start} → {b.end}
                       <p>
-                        {b.guests} guest(s) · {money(b.total)}
+                        {b.guests} guest(s) · {b.rooms || 1} room(s) ·{" "}
+                        {money(b.total)}
                       </p>
                       <button
                         className="link"
@@ -862,9 +877,24 @@ function App() {
             {modal === "Details" && (
               <>
                 <p>
-                  {s.place} · {s.capacity} guests · ★ {rating(s)}
+                  {s.place} · {s.capacity} guests{" "}
+                  {s.category === "Hotels" ? "per room" : ""} · ★ {rating(s)}
                 </p>
-                <img src={s.image} alt={s.title} />
+                <img src={s.images?.[photo] || s.image} alt={s.title} />
+                {s.images?.length > 1 && (
+                  <div className="photo-strip">
+                    {s.images.map((src, i) => (
+                      <button
+                        key={src}
+                        aria-label={"Show photo " + (i + 1)}
+                        aria-pressed={photo === i}
+                        onClick={() => showPhoto(i)}
+                      >
+                        <img src={src} alt="" />
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <h3>
                   {s.category} · Hosted by {s.host}
                 </h3>
@@ -888,9 +918,9 @@ function App() {
                         Delete listing
                       </button>
                     </div>
-                    {s.bookings.map((b) => (
-                      <p key={b.start}>
-                        Reserved {b.start} → {b.end}
+                    {s.bookings.map((b, i) => (
+                      <p key={i}>
+                        Reserved {b.start} → {b.end} · {b.rooms || 1} room(s)
                       </p>
                     ))}
                   </>
@@ -913,7 +943,10 @@ function App() {
                       );
                     }}
                   >
-                    <b>{money(s.price)} / night</b>
+                    <b>
+                      {money(s.price)} /{" "}
+                      {s.category === "Hotels" ? "room / " : ""}night
+                    </b>
                     <div className="pair">
                       <Dates q={booking} set={book} />
                     </div>
@@ -922,16 +955,54 @@ function App() {
                       <input
                         type="number"
                         min="1"
-                        max={s.capacity}
+                        max={Math.min(50, s.capacity * (s.roomCount ?? 1))}
                         required
                         value={booking.guests}
                         onChange={(e) =>
-                          book({ ...booking, guests: e.target.value })
+                          book({
+                            ...booking,
+                            guests: e.target.value,
+                            rooms: Math.max(
+                              1,
+                              Math.ceil(e.target.value / s.capacity),
+                            ),
+                          })
                         }
                       />
                     </label>
-                    <button className="primary" disabled={busy}>
-                      Reserve{nights > 0 ? " · " + money(nights * s.price) : ""}
+                    {s.category === "Hotels" && (
+                      <label>
+                        Rooms
+                        <input
+                          required
+                          type="number"
+                          min={Math.max(
+                            1,
+                            Math.ceil(booking.guests / s.capacity),
+                          )}
+                          max={Math.min(free, +booking.guests)}
+                          value={booking.rooms}
+                          onChange={(e) =>
+                            book({ ...booking, rooms: e.target.value })
+                          }
+                        />
+                        <small>
+                          {nights > 0
+                            ? free + " available for your dates"
+                            : "Choose dates to check availability"}
+                        </small>
+                      </label>
+                    )}
+                    <button
+                      className="primary"
+                      disabled={busy || free < Number(booking.rooms)}
+                    >
+                      {free < Number(booking.rooms)
+                        ? "Not enough rooms"
+                        : "Reserve" +
+                          (nights > 0
+                            ? " · " + money(nights * s.price * booking.rooms)
+                            : "")}
                     </button>
                     <small>Demo reservation · No payment required</small>
                   </form>

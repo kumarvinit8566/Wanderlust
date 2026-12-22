@@ -1,3 +1,4 @@
+import { available } from "./inventory.js";
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { bookingRecords } from "./bookings.js";
@@ -72,10 +73,16 @@ export function dashboard(accounts, stays, db, expires) {
         property_id: id,
       })),
   );
+  const now = Date.now();
+  const start = new Date(now).toISOString().slice(0, 10),
+    end = new Date(now + 86400000).toISOString().slice(0, 10);
   const listings = stays.map((s) => ({
     id: String(s._id),
     title: s.title,
     image: s.image,
+    images: s.images,
+    roomCount: s.roomCount ?? 1,
+    available: available(s, start, end),
     host: s.host,
     owner: s.owner,
     place: s.place,

@@ -1,6 +1,7 @@
 import { Controls, Editor } from "./AdminActions.jsx";
 import React, { useState, useEffect, useRef } from "react";
 import {
+  Plus,
   Users,
   CalendarDays,
   House,
@@ -47,9 +48,10 @@ const tables = {
     House,
     [
       "title",
+      "available",
+      "price",
       "host",
       "place",
-      "price",
       "capacity",
       "category",
       "description",
@@ -72,6 +74,7 @@ const money = (n) => "₹" + n.toLocaleString("en-IN");
 const labels = {
   id: "ID",
   price: "Nightly price",
+  available: "Free today",
   total_inr: "Total",
   user_id: "User ID",
   property_id: "Property ID",
@@ -248,6 +251,7 @@ export default function Admin() {
           {x.name}
         </button>
       );
+    if (c === "available") return x.available + " / " + x.roomCount;
     if (c === "status")
       return <span className={"flag " + x.status}>{x.status}</span>;
     if (c === "price" || c === "total_inr") return money(x[c]);
@@ -275,6 +279,10 @@ export default function Admin() {
             edit={edit}
             close={() => openEditor(null)}
             refresh={(message) => {
+              if (edit.title === "Add hotel") {
+                select(null);
+                change("listings");
+              }
               notify(message);
               load();
             }}
@@ -318,6 +326,16 @@ export default function Admin() {
         <section>
           <div className="row tools">
             <h2>{title}</h2>
+            {tab === "listings" && (
+              <button
+                className="primary"
+                disabled={busy}
+                onClick={() => openEditor({ title: "Add hotel" })}
+              >
+                <Plus size={18} />
+                Add hotel
+              </button>
+            )}
             <label>
               <Search size={17} />
               <input

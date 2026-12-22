@@ -134,7 +134,7 @@ export function syncRentals(db, items, saveCatalog = false) {
         if (active.delete(String(b._id))) continue;
         db.run(
           `INSERT INTO bookings(id,user_id,kind,property_id,name,place,image,check_in,check_out,guests,rooms,total_inr)
- VALUES(?,?,'rental',?,?,?,?,?,?,?,1,?) ON CONFLICT(id) DO UPDATE SET cancelled_at=NULL`,
+ VALUES(?,?,'rental',?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET cancelled_at=NULL`,
           [
             String(b._id),
             String(b.user),
@@ -145,6 +145,7 @@ export function syncRentals(db, items, saveCatalog = false) {
             b.start,
             b.end,
             b.guests,
+            b.rooms || 1,
             b.total,
           ],
         );
@@ -172,7 +173,7 @@ export function readCatalog(db) {
   );
   for (const { property_id, ...b } of rows(
     db,
-    `SELECT property_id,id AS _id,user_id AS user,check_in AS start,check_out AS end,guests,total_inr AS total FROM bookings WHERE kind='rental' AND cancelled_at IS NULL`,
+    `SELECT property_id,id AS _id,user_id AS user,check_in AS start,check_out AS end,guests,rooms,total_inr AS total FROM bookings WHERE kind='rental' AND cancelled_at IS NULL`,
   )) {
     listings.get(property_id)?.bookings.push(b);
   }

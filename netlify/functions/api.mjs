@@ -1,3 +1,4 @@
+import { inventory, quote } from "../../src/inventory.js";
 import { ownerFromLogin, requireOwner, lifetime } from "../../src/owner.js";
 
 import { hostedOwner, changeAccount } from "../../src/hostedOwner.js";
@@ -120,7 +121,9 @@ async function handle(req, store, db, save) {
     const listings = readCatalog(db);
     for (const s of listings)
       s.bookings = s.bookings.map((b) =>
-        uid === b.user ? b : { start: b.start, end: b.end },
+        uid === b.user
+          ? b
+          : { start: b.start, end: b.end, rooms: b.rooms || 1 },
       );
     return reply({
       listings,
@@ -146,9 +149,9 @@ async function handle(req, store, db, save) {
   check(
     isForm || req.headers.get("content-type")?.startsWith("application/json"),
   );
-  const b = isForm
-    ? Object.fromEntries(await req.formData())
-    : await req.json();
+  const form = isForm ? await req.formData() : null;
+  const b = form ? Object.fromEntries(form) : await req.json();
+  const photos = form?.getAll("photo").filter((file) => file.size) || [];
   if (op === "admin" && id === "users" && method === "POST") {
     await changeAccount(store, session?.owner, action, b);
     return reply();
@@ -253,7 +256,8 @@ async function handle(req, store, db, save) {
   const stay = items.find((x) => x._id === id);
   check(stay || (!id && method === "POST"), "Stay not found.", 404);
   const today = new Date().toISOString().slice(0, 10);
-  let removeImage, newKey;
+  let removeImages = [];
+  const newKeys = [];
   if (action === "save") {
     const record = await store.getWithMetadata(session.key, { type: "json" });
     const saved = new Set(record.data.saved);
@@ -299,19 +303,14 @@ async function handle(req, store, db, save) {
             end > start,
           "Check your dates.",
         );
-        check(
-          !list.some((x) => x.start < end && x.end > start),
-          "Dates unavailable.",
-          409,
-        );
+        const guests = number(b.guests, 50);
         list.push({
           _id: randomUUID(),
           user: uid,
           start,
           end,
-          guests: number(b.guests, stay.capacity),
-          total:
-            ((Date.parse(end) - Date.parse(start)) / 86400000) * stay.price,
+          guests,
+          ...quote(stay, { start, end, guests, rooms: b.rooms }),
         });
       } else {
         check(!list.some((r) => r.author === uid), "Already reviewed.", 409);
@@ -338,7 +337,7 @@ async function handle(req, store, db, save) {
         409,
       );
       items.splice(items.indexOf(stay), 1);
-      removeImage = stay.image;
+      removeImages = stay.images?.length ? stay.images : [stay.image];
     } else {
       const data = {
         title: field(b.title),
@@ -349,30 +348,43 @@ async function handle(req, store, db, save) {
         capacity: number(b.capacity, 50),
       };
       check(categories.includes(data.category));
-      check(
-        !stay?.bookings.some((x) => x.guests > data.capacity && x.end > today),
-        "Capacity conflicts with a reservation.",
-        409,
-      );
-      check(stay || b.photo?.size, "Add a photo.");
-      if (b.photo?.size) {
-        check(isForm && b.photo.size <= 4194304, "Choose an image under 4 MB.");
-        const bytes = Buffer.from(await b.photo.arrayBuffer());
-        const type =
-          bytes.subarray(0, 3).toString("hex") === "ffd8ff"
-            ? "image/jpeg"
-            : bytes.subarray(0, 8).toString("hex") === "89504e470d0a1a0a"
-              ? "image/png"
-              : bytes.toString("ascii", 0, 4) === "RIFF" &&
-                  bytes.toString("ascii", 8, 12) === "WEBP"
-                ? "image/webp"
-                : null;
-        check(type, "Choose a JPEG, PNG or WebP photo.");
-        const key = randomUUID();
-        newKey = "photos/" + key;
-        await store.set(newKey, bytes, { metadata: { type } });
-        removeImage = stay?.image;
-        data.image = "/api/photo/" + key;
+      inventory(data, b, stay, !!session.owner);
+      check(stay || photos.length, "Add a photo.");
+      if (photos.length) {
+        check(
+          photos.length <= 5 &&
+            photos.reduce((n, f) => n + f.size, 0) <= 4194304,
+          "Choose up to five photos totalling 4 MB or less.",
+        );
+        const validated = [];
+        for (const photo of photos) {
+          const bytes = Buffer.from(await photo.arrayBuffer());
+          const type =
+            bytes.subarray(0, 3).toString("hex") === "ffd8ff"
+              ? "image/jpeg"
+              : bytes.subarray(0, 8).toString("hex") === "89504e470d0a1a0a"
+                ? "image/png"
+                : bytes.toString("ascii", 0, 4) === "RIFF" &&
+                    bytes.toString("ascii", 8, 12) === "WEBP"
+                  ? "image/webp"
+                  : null;
+          check(type, "Choose a JPEG, PNG or WebP photo.");
+          validated.push({ bytes, type });
+        }
+        try {
+          for (const { bytes, type } of validated) {
+            const id = randomUUID();
+            await store.set("photos/" + id, bytes, { metadata: { type } });
+            newKeys.push(id);
+          }
+        } catch (e) {
+          await Promise.all(newKeys.map((id) => store.delete("photos/" + id)));
+          throw e;
+        }
+        if (stay)
+          removeImages = stay.images?.length ? stay.images : [stay.image];
+        data.images = newKeys.map((id) => "/api/photo/" + id);
+        data.image = data.images[0];
       }
       if (stay && data.place !== stay.place) {
         data.lat = null;
@@ -392,13 +404,15 @@ async function handle(req, store, db, save) {
   }
   syncRentals(db, items, true);
   const result = await save();
-  if (!result.modified && newKey) await store.delete(newKey);
+  if (!result.modified)
+    await Promise.all(newKeys.map((id) => store.delete("photos/" + id)));
   check(
     result.modified,
     "Another visitor updated a stay. Refresh and try again.",
     409,
   );
-  if (removeImage?.startsWith("/api/photo/"))
-    await store.delete("photos/" + removeImage.split("/").pop());
+  for (const removeImage of removeImages)
+    if (removeImage?.startsWith("/api/photo/"))
+      await store.delete("photos/" + removeImage.split("/").pop());
   return reply();
 }
