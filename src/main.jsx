@@ -1,3 +1,4 @@
+import HotelResults from "./HotelResults.jsx";
 import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -396,7 +397,7 @@ function App() {
                   <span>
                     Where
                     <input
-                      placeholder="Search destinations"
+                      placeholder="Search stays & hotels"
                       value={q.place}
                       onChange={(e) => set({ ...q, place: e.target.value })}
                     />
@@ -479,6 +480,9 @@ function App() {
             </section>
           </>
         )}
+        {page === "Explore" && query.place.trim() && (
+          <HotelResults key={query.place} place={query.place} />
+        )}
         <div className="heading">
           <h2>{title}</h2>
           {page === "My listings" ? (
@@ -544,7 +548,7 @@ function App() {
               {!listings
                 ? "Loading stays…"
                 : page === "Explore"
-                  ? "No stays match your search"
+                  ? "No Wanderlust rentals match your search"
                   : "Nothing here yet"}
             </h3>
             <button className="link" onClick={reset}>

@@ -733,3 +733,43 @@ textarea {
     aspect-ratio: 1.5;
   }
 }
+.online {
+  padding: 24px 0;
+  border-bottom: 1px solid var(--line);
+}
+.online p {
+  color: #60636a;
+  margin: 8px 0 16px;
+}
+.online > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.online > div a {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border: 1px solid var(--line);
+  padding: 18px;
+  border-radius: 16px;
+  text-decoration: none;
+  color: inherit;
+  font-size: 16px;
+  font-weight: 700;
+}
+.online a:hover {
+  border-color: var(--red);
+  color: var(--red);
+}
+.online span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.online svg:first-child {
+  color: var(--red);
+}
+.online small a {
+  color: inherit;
+}

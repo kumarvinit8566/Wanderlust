@@ -56,3 +56,9 @@ The Netlify deploy uses the same React client and demo listings as the local app
 Run npm run build to generate the site directory. Deploy from the project root using the Netlify CLI with netlify deploy --prod --no-build after linking a site. The netlify.toml file specifies the static and functions directories. No database credentials are needed for this deployment.
 
 Run npm test to check both implementations. The shared rental-flow.js tests exercise account access, uploads, host permissions, reviews, wishlists and overlapping reservations. The hosted test uses a temporary Netlify Blobs emulator on your computer.
+
+## Online hotel search
+
+Enter a destination such as Kolkata in the search bar and select Search. The server sends the destination to Gemini for Google Maps place citations. If the optional GEMINI_API_KEY is absent, quota is exhausted or no citations are returned, the server queries OpenStreetMap via Photon. Each result links to its source. Dates, prices, guest filters and demo reservations apply only to the Wanderlust rental catalog. Online hotels do not provide live inventory or prices here.
+
+Set GEMINI_API_KEY in the local .env file or the Netlify production environment. Keep it out of Git and browser code. The hosted function limits Gemini attempts to 20 per UTC day and pauses for an hour after HTTP 429. The local limit is per process.
