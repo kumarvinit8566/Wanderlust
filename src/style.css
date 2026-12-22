@@ -773,3 +773,73 @@ textarea {
 .online small a {
   color: inherit;
 }
+
+.online > .offers {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: 20px;
+}
+.online .offers .offer {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 400;
+}
+.offer img,
+.no-photo {
+  width: 100%;
+  aspect-ratio: 1.6;
+  object-fit: cover;
+  background: #f3f5f6;
+}
+.no-photo {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+}
+.offer-body {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.offer-body .row {
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 17px;
+}
+.offer-body b {
+  background: #143b60;
+  color: white;
+  border-radius: 8px;
+  padding: 5px 7px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.offer-body .inventory {
+  color: #137250;
+  font-weight: 650;
+  margin-bottom: 6px;
+}
+.offer-body .quote {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  margin-top: auto;
+}
+.quote strong {
+  font-size: 21px;
+}
+.provider-link,
+.booking-fallback {
+  color: var(--red);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  margin-top: 14px;
+}

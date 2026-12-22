@@ -59,3 +59,53 @@ test("Online results require a source and use Photon during quota errors", async
   assert.equal((await hotels("Kolkata")).source, "OpenStreetMap");
   assert.equal(calls, 2);
 });
+
+test("Booking.com offers preserve occupancy, dates, room details and provider prices", async (t) => {
+  process.env.SERPAPI_KEY = "test-credential";
+  let calls = 0;
+  const query = { start: "2099-02-02", end: "2099-02-05", guests: "3" };
+  t.mock.method(globalThis, "fetch", async (input) => {
+    const p = new URL(input).searchParams;
+    assert.equal(p.get("adults"), "3");
+    assert.equal(p.get("check_in_date"), query.start);
+    assert.equal(p.get("check_out_date"), query.end);
+    assert.equal(p.get("currency"), "INR");
+    assert.equal(p.get("engine"), "booking");
+    calls++;
+    const offer = {
+      name: "Fixture Hotel",
+      link: "https://www.booking.com/hotel/in/fixture.html",
+      thumbnail: "https://cf.bstatic.com/test.jpg",
+      extracted_price: 6000,
+      price: "INR 6000",
+      rooms: [{ name: "Family Room" }],
+      availability: "1 room left",
+      taxes_and_fees: "INR 720",
+    };
+    return Response.json({
+      properties: [
+        offer,
+        { ...offer, sold_out: true },
+        { ...offer, link: "https://example.com/hotel/test" },
+        { ...offer, check_out_date: "2099-02-06" },
+        { ...offer, extracted_price: 0 },
+      ],
+    });
+  });
+  const value = await hotels("Manali", undefined, query);
+  assert.equal(value.source, "Booking.com");
+  assert.equal(value.items.length, 1);
+  const [item] = value.items;
+  assert.equal(item.room, "Family Room");
+  assert.equal(item.total, "INR 6000");
+  assert.equal(item.fees, "INR 720");
+  assert.equal(item.availability, "1 room left");
+  assert.equal(item.image, "https://cf.bstatic.com/test.jpg");
+  assert.equal(new URL(item.url).searchParams.get("group_adults"), "3");
+  assert.ok(!JSON.stringify(value).includes("test-credential"));
+  await hotels("Manali", undefined, query);
+  assert.ok(
+    (await hotels("Manali", undefined, { ...query, end: query.start })).error,
+  );
+  assert.equal(calls, 1);
+});

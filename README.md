@@ -59,6 +59,12 @@ Run npm test to check both implementations. The shared rental-flow.js tests exer
 
 ## Online hotel search
 
-Enter a destination such as Kolkata in the search bar and select Search. The server sends the destination to Gemini for Google Maps place citations. If the optional GEMINI_API_KEY is absent, quota is exhausted or no citations are returned, the server queries OpenStreetMap via Photon. Each result links to its source. Dates, prices, guest filters and demo reservations apply only to the Wanderlust rental catalog. Online hotels do not provide live inventory or prices here.
+Enter a destination such as Kolkata in the search bar and select Search. The server sends the destination to Gemini for Google Maps place citations. If the optional GEMINI_API_KEY is absent, quota is exhausted or no citations are returned, the server queries OpenStreetMap via Photon. Each result links to its source. Map listings do not confirm room availability. Demo reservations apply only to the Wanderlust rental catalog.
 
 Set GEMINI_API_KEY in the local .env file or the Netlify production environment. Keep it out of Git and browser code. The hosted function limits Gemini attempts to 20 per UTC day and pauses for an hour after HTTP 429. The local limit is per process.
+
+### Hotel offers for specific dates
+
+Set SERPAPI_KEY in the private .env file locally or in Netlify production environment variables and restart or redeploy. The server uses [SerpApi’s Booking.com search](https://serpapi.com/booking-api) for a destination and a 1–90 night date range, treating guests as adults in one room and defaulting to two adults. It requests INR and displays the returned currency, hotel photo, room information, prices and availability details when supplied. Results may be cached. Follow the property link to verify availability and complete booking on Booking.com.
+
+Repeated identical requests reuse results for five minutes within a server instance. Without a key or when the API is unavailable, the app offers a date-specific Booking.com search link and labels any map results separately.

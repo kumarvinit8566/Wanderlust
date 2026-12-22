@@ -6,14 +6,18 @@ export const config = {
 };
 export default async function handler(request) {
   if (request.method !== "GET") return new Response(null, { status: 405 });
+  const query = Object.fromEntries(new URL(request.url).searchParams);
   const result = await hotels(
-    new URL(request.url).searchParams.get("place"),
+    query.place,
     getStore({ name: "hotel-search", consistency: "strong" }),
+    query,
   );
   return Response.json(result, {
     headers: {
       "Cache-Control":
-        result.source === "OpenStreetMap" ? "public, max-age=300" : "no-store",
+        !query.start && result.source === "OpenStreetMap"
+          ? "public, max-age=300"
+          : "no-store",
     },
   });
 }

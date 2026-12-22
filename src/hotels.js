@@ -1,3 +1,4 @@
+import { rates } from "./rates.js";
 const agent = {
   "User-Agent":
     "WanderlustPortfolio/1.0 (+https://wanderlust-vinit-kumar.netlify.app)",
@@ -140,12 +141,21 @@ async function osm(place) {
   }
   return [...hits.values()].slice(0, 6);
 }
-export async function hotels(input, store) {
+export async function hotels(input, store, query = {}) {
   const place = String(input ?? "")
     .trim()
     .replace(/\s+/g, " ");
   if (!/^[\p{L}\p{M}][\p{L}\p{M}0-9 .,'’()-]{1,63}$/u.test(place))
     return { error: "Enter a city or destination, such as Manali." };
+  if (query.start || query.end) {
+    const result = await rates({
+      place,
+      start: query.start,
+      end: query.end,
+      guests: Number(query.guests || 2),
+    });
+    if (result) return result;
+  }
   const items = await maps(place, store).catch(() => []);
   if (items.length) return { source: "Google Maps", items };
   const key = place.toLowerCase();

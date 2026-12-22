@@ -481,7 +481,7 @@ function App() {
           </>
         )}
         {page === "Explore" && query.place.trim() && (
-          <HotelResults key={query.place} place={query.place} />
+          <HotelResults key={JSON.stringify(query)} query={query} />
         )}
         <div className="heading">
           <h2>{title}</h2>

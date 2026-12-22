@@ -52,7 +52,11 @@ await User.init();
 if (process.env.NO_SEED !== "1" && !(await Stay.exists({}))) {
   await Stay.insertMany(sampleListings());
 }
-app.get("/hotels", async (req, res) => res.json(await hotels(req.query.place)));
+app.get("/hotels", async (req, res) =>
+  res
+    .set("Cache-Control", "no-store")
+    .json(await hotels(req.query.place, undefined, req.query)),
+);
 app.use(express.static("public"), express.static("dist"));
 app.use("/uploads", express.static("uploads"));
 app.use(
