@@ -913,7 +913,8 @@ function ListingForm({ item, submit, busy }) {
         />
       </label>
       <label>
-        {item ? "Replace photo (optional)" : "Photo"} · up to 8 MB
+        {item ? "Replace photo (optional)" : "Photo"} · up to{" "}
+        {typeof __HOSTED__ !== "undefined" ? 4 : 8} MB
         <input type="file" accept="image/*" name="photo" required={!item} />
       </label>
       <button className="primary" disabled={busy}>

@@ -46,3 +46,11 @@ Multer accepts one image up to 8 MB per listing. Sharp validates, resizes and co
 - Implemented Multer photo uploads with optional Cloudinary storage and tested concurrent booking requests against MongoDB to prevent double bookings.
 
 This is a local portfolio demo. Before public deployment, configure HTTPS, secure cookies, request throttling, abuse controls and durable photo storage.
+
+## Netlify portfolio demo
+
+The Netlify deploy uses the same React client and demo listings as the local app. The hosted API in netlify/functions/api.mjs runs on Netlify Functions and stores accounts, sessions, photos and listing data in Netlify Blobs. This is a separate database from the local MERN app. The hosted version accepts JPEG, PNG and WebP files up to 4 MB. Use sample details and non-sensitive photos for demos. Listings, reviews and display names are public.
+
+Run npm run build to generate the site directory. Deploy from the project root using the Netlify CLI with netlify deploy --prod --no-build after linking a site. The netlify.toml file specifies the static and functions directories. No database credentials are needed for this deployment.
+
+Run npm test to check both implementations. The shared rental-flow.js tests exercise account access, uploads, host permissions, reviews, wishlists and overlapping reservations. The hosted test uses a temporary Netlify Blobs emulator on your computer.

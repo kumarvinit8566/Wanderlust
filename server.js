@@ -7,7 +7,7 @@ import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { build } from "esbuild";
 import { existsSync } from "node:fs";
-import { stays, categories } from "./src/seed.js";
+import { sampleListings, categories } from "./src/seed.js";
 if (existsSync(".env")) process.loadEnvFile();
 const { savePhoto, discard } = await import("./src/storage.js");
 const app = express();
@@ -49,38 +49,7 @@ const Stay = mongoose.model("Stay", {
 });
 await User.init();
 if (process.env.NO_SEED !== "1" && !(await Stay.exists({}))) {
-  await Stay.insertMany(
-    stays.map(
-      (
-        [id, place, title, category, price, capacity, lat, lng, description],
-        i,
-      ) => ({
-        place,
-        title,
-        category,
-        price,
-        capacity,
-        lat,
-        lng,
-        description,
-        owner: "demo",
-        host: ["Maya", "Arjun", "Nina", "Leo"][i % 4],
-        image: "/photos/" + id + ".jpg",
-        reviews: [
-          "The host sent clear directions and check-in was easy.",
-          "Comfortable beds and a lovely location.",
-          "We had a relaxing weekend here.",
-        ]
-          .slice(0, 2 + (i % 2))
-          .map((comment, j) => ({
-            name: ["Aditi", "Sam", "Ravi"][j],
-            author: "sample" + j,
-            comment,
-            stars: j === 1 && i % 3 ? 4 : 5,
-          })),
-      }),
-    ),
-  );
+  await Stay.insertMany(sampleListings());
 }
 app.use(express.static("public"), express.static("dist"));
 app.use("/uploads", express.static("uploads"));
@@ -343,16 +312,14 @@ app.use((err, req, res, next) => {
         ? 400
         : err.status || 500;
   if (status >= 500) console.error(err.message);
-  res
-    .status(status)
-    .json({
-      error:
-        err.code === 11000
-          ? "Email already registered."
-          : status >= 500
-            ? "Server error. Check database and photo storage settings."
-            : err.message,
-    });
+  res.status(status).json({
+    error:
+      err.code === 11000
+        ? "Email already registered."
+        : status >= 500
+          ? "Server error. Check database and photo storage settings."
+          : err.message,
+  });
 });
 export const server = app.listen(
   Number(process.env.PORT || 3000),

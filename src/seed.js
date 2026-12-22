@@ -144,3 +144,36 @@ export const categories = [
   "Camping",
   "Tropical",
 ];
+
+export function sampleListings() {
+  return stays.map(
+    (
+      [id, place, title, category, price, capacity, lat, lng, description],
+      i,
+    ) => ({
+      place,
+      title,
+      category,
+      price,
+      capacity,
+      lat,
+      lng,
+      description,
+      owner: "demo",
+      host: ["Maya", "Arjun", "Nina", "Leo"][i % 4],
+      image: "/photos/" + id + ".jpg",
+      reviews: [
+        "The host sent clear directions and check-in was easy.",
+        "Comfortable beds and a lovely location.",
+        "We had a relaxing weekend here.",
+      ]
+        .slice(0, 2 + (i % 2))
+        .map((comment, j) => ({
+          name: ["Aditi", "Sam", "Ravi"][j],
+          author: "sample" + j,
+          comment,
+          stars: j === 1 && i % 3 ? 4 : 5,
+        })),
+    }),
+  );
+}
