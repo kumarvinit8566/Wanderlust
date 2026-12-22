@@ -1,5 +1,7 @@
 # Wanderlust
 
+[Open the live demo](https://wanderlust-vinit-kumar.netlify.app)
+
 A MERN property rental platform for browsing vacation homes, publishing stays and managing reservations. Prices are in Indian rupees. The 12 initial listings and their reviews are fictional. Reservations persist in MongoDB and involve no payments.
 
 ![Wanderlust desktop](docs/desktop.jpg)
