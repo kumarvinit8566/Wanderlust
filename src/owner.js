@@ -93,3 +93,14 @@ export function dashboard(accounts, stays, db, expires) {
   );
   return { expires, users, bookings, listings, reviews, wishlists };
 }
+
+export async function ownerFromLogin(email, password) {
+  if (!ownerEmail() || email !== ownerEmail() || !process.env.OWNER_HASH)
+    return null;
+  try {
+    return await authenticateOwner({ username: email, password });
+  } catch (error) {
+    if (error.status === 401) return null;
+    throw error;
+  }
+}

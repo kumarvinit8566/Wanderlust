@@ -1,4 +1,8 @@
-import { authenticateOwner, requireOwner } from "./src/owner.js";
+import {
+  ownerFromLogin,
+  authenticateOwner,
+  requireOwner,
+} from "./src/owner.js";
 import { localBookings } from "./src/localBookings.js";
 import { hotels } from "./src/hotels.js";
 import express from "express";
@@ -106,12 +110,15 @@ app.use("/api/admin", (req, res, next) => {
 });
 app.post("/api/admin/login", async (req, res) => {
   const owner = await authenticateOwner(req.body);
+  return startOwner(req, res, owner);
+});
+async function startOwner(req, res, owner) {
   const uid = req.session.uid;
   await promisify(req.session.regenerate.bind(req.session))();
   req.session.uid = uid;
   req.session.owner = owner;
-  res.json({});
-});
+  res.set("Cache-Control", "no-store").json({ dashboard: true });
+}
 app.post("/api/admin/logout", (req, res) => {
   delete req.session.owner;
   res.json({});
@@ -156,6 +163,19 @@ app.post(["/api/signup", "/api/login"], async (req, res) => {
     "Use 8–128 characters for your password.",
   );
   const signup = req.path.endsWith("signup");
+  if (!signup) {
+    const owner = await ownerFromLogin(email, password);
+    if (owner) {
+      check(
+        req.is("application/json") &&
+          (!req.headers.origin ||
+            req.headers.origin === req.protocol + "://" + req.headers.host),
+        "Invalid request.",
+        403,
+      );
+      return startOwner(req, res, owner);
+    }
+  }
   let user = signup ? null : await User.findOne({ email });
   const salt = user?.salt || randomBytes(16).toString("hex");
   const hash = await promisify(scrypt)(password, salt, 64);

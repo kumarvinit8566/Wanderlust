@@ -10,6 +10,8 @@ import {
   ArrowLeft,
   Search,
   ShieldCheck,
+  Eye,
+  EyeOff,
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
@@ -103,6 +105,7 @@ export default function Admin() {
     [filter, setFilter] = useState(""),
     [page, go] = useState(0),
     [person, select] = useState(null);
+  const [visible, togglePassword] = useState(false);
   const version = useRef(0);
   function change(key) {
     setTab(key);
@@ -122,8 +125,17 @@ export default function Admin() {
       if (path) await request(path, body);
       const result = path === "/logout" ? null : await request();
       if (version.current !== current) return;
+      const redirected = new URLSearchParams(location.search).has("signin");
+      if (redirected) history.replaceState(null, "", location.pathname);
+      togglePassword(false);
       if (result) setData(result);
-      else reset();
+      else {
+        reset();
+        if (path === "/login" || redirected)
+          showError(
+            "Login succeeded, but the session cookie was blocked. Open this site in a browser with cookies enabled and try again.",
+          );
+      }
     } catch (e) {
       if (current === version.current) {
         reset();
@@ -195,13 +207,22 @@ export default function Admin() {
             </label>
             <label>
               Password
-              <input
-                name="password"
-                autoComplete="current-password"
-                type="password"
-                required
-                maxLength={128}
-              />
+              <span className="password-input">
+                <input
+                  name="password"
+                  autoComplete="current-password"
+                  type={visible ? "text" : "password"}
+                  required
+                  maxLength={128}
+                />
+                <button
+                  type="button"
+                  aria-label={visible ? "Hide password" : "Show password"}
+                  onClick={() => togglePassword((v) => !v)}
+                >
+                  {visible ? <EyeOff size={19} /> : <Eye size={19} />}
+                </button>
+              </span>
             </label>
             {error && <p role="alert">{error}</p>}
             <button className="primary" disabled={busy}>

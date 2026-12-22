@@ -1,3 +1,5 @@
+import { ownerFromLogin } from "../../src/owner.js";
+import { ownerCookie } from "../../src/hostedOwner.js";
 import { hostedOwner } from "../../src/hostedOwner.js";
 import {
   openDatabase,
@@ -142,6 +144,13 @@ async function handle(req, store, db, save) {
         b.password.length <= 128,
       "Use 8–128 characters for your password.",
     );
+    if (op === "login" && method === "POST" && !isForm) {
+      const owner = await ownerFromLogin(email, b.password);
+      if (owner) {
+        headers["Set-Cookie"] = await ownerCookie(store, owner);
+        return reply({ dashboard: true });
+      }
+    }
     const key = "accounts/" + hash(email);
     const user = op === "login" ? await read(key) : null;
     const salt = user?.salt || randomUUID();

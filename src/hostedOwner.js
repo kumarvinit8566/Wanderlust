@@ -9,6 +9,13 @@ import { openDatabase, readCatalog, syncRentals } from "./bookings.js";
 
 const tokenKey = (token) =>
   "owners/" + createHash("sha256").update(token).digest("hex");
+const cookie = "; Path=/api/admin; HttpOnly; Secure; SameSite=Strict; Max-Age=";
+export async function ownerCookie(store, session, token) {
+  const next = randomUUID();
+  await store.setJSON(tokenKey(next), session);
+  if (token) await store.delete(tokenKey(token));
+  return "wl_owner=" + next + cookie + lifetime / 1000;
+}
 export async function hostedOwner(req, store, key, seed) {
   const url = new URL(req.url);
   const headers = { "Cache-Control": "private, no-store" };
@@ -16,8 +23,6 @@ export async function hostedOwner(req, store, key, seed) {
   const token = req.headers
     .get("cookie")
     ?.match(/(?:^|;\s*)wl_owner=([a-f0-9-]{36})/)?.[1];
-  const cookie =
-    "; Path=/api/admin; HttpOnly; Secure; SameSite=Strict; Max-Age=";
   if (req.method === "POST") {
     if (
       (req.headers.has("origin") && req.headers.get("origin") !== url.origin) ||
@@ -31,10 +36,7 @@ export async function hostedOwner(req, store, key, seed) {
     }
     if (url.pathname === "/api/admin/login") {
       const session = await authenticateOwner(await req.json());
-      const next = randomUUID();
-      await store.setJSON(tokenKey(next), session);
-      if (token) await store.delete(tokenKey(token));
-      headers["Set-Cookie"] = "wl_owner=" + next + cookie + lifetime / 1000;
+      headers["Set-Cookie"] = await ownerCookie(store, session, token);
       return reply({});
     }
   }

@@ -33,6 +33,22 @@ export async function rentalFlow(base, fetch = globalThis.fetch) {
     "POST",
     401,
   );
+  const homepage = browser();
+  await homepage(
+    "login",
+    { email: "owner@example.test", password: "wrong-password" },
+    "POST",
+    401,
+  );
+  await homepage("admin", undefined, "GET", 403);
+  assert.equal(
+    (await homepage("login", { email: "OWNER@example.test", password: secret }))
+      .dashboard,
+    true,
+  );
+  await homepage("admin");
+  await homepage("admin/logout", {});
+  await homepage("admin", undefined, "GET", 403);
   const host = browser(),
     guest = browser();
   const account = {

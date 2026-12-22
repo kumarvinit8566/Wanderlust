@@ -228,3 +228,18 @@
     grid-template-columns: repeat(2, 1fr);
   }
 }
+.password-input {
+  position: relative;
+  display: block;
+}
+.login-box .password-input input {
+  padding-right: 46px;
+}
+.login-box .password-input button {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 44px;
+  height: 100%;
+  color: #576172;
+}

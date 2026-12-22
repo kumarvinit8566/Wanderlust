@@ -198,7 +198,11 @@ function App() {
     lock(true);
     error("");
     try {
-      await api(url, body, method);
+      const result = await api(url, body, method);
+      if (url === "login" && result.dashboard) {
+        window.location.assign("/admin/?signin=1");
+        return;
+      }
       await refresh();
       after();
       if (message) toast(message);
