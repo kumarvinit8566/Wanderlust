@@ -63,8 +63,12 @@ Enter a destination such as Kolkata in the search bar and select Search. The ser
 
 Set GEMINI_API_KEY in the local .env file or the Netlify production environment. Keep it out of Git and browser code. The hosted function limits Gemini attempts to 20 per UTC day and pauses for an hour after HTTP 429. The local limit is per process.
 
-### Hotel offers for specific dates
+### Search prototype
+
+No additional API key is required for the demo. Search a destination and choose dates to see map-sourced hotel names with illustrative photos and simulated INR prices and room counts. The demo assumes two guests per room and adds a weekend surcharge. These sample cards open a map and never make a reservation.
+
+### Optional hotel offers for specific dates
 
 Set SERPAPI_KEY in the private .env file locally or in Netlify production environment variables and restart or redeploy. The server uses [SerpApi’s Booking.com search](https://serpapi.com/booking-api) for a destination and a 1–90 night date range, treating guests as adults in one room and defaulting to two adults. It requests INR and displays the returned currency, hotel photo, room information, prices and availability details when supplied. Results may be cached. Follow the property link to verify availability and complete booking on Booking.com.
 
-Repeated identical requests reuse results for five minutes within a server instance. Without a key or when the API is unavailable, the app offers a date-specific Booking.com search link and labels any map results separately.
+Repeated identical requests reuse results for five minutes within a server instance. Without a key or when the API is unavailable, the app uses search prototype mode and offers an external link to check actual rates.

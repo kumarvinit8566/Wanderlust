@@ -843,3 +843,29 @@ textarea {
   font-weight: 700;
   margin-top: 14px;
 }
+
+.offer {
+  position: relative;
+}
+.online .offer .sample-tag {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  background: #14202dcc;
+  color: white;
+  border-radius: 20px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.online .demo-info strong {
+  display: inline-block;
+  background: #fff0f3;
+  color: #a51e3c;
+  border-radius: 8px;
+  padding: 5px 10px;
+  margin-right: 6px;
+}
+.online .quote small:first-child {
+  margin-bottom: 4px;
+}

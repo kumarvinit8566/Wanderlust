@@ -109,3 +109,27 @@ test("Booking.com offers preserve occupancy, dates, room details and provider pr
   );
   assert.equal(calls, 1);
 });
+
+test("Search previews scale with dates and room count and do not create reservations", async () => {
+  const { preview } = await import("./src/preview.js");
+  const hotel = {
+    name: "Example Inn",
+    url: "https://www.openstreetmap.org/node/123",
+  };
+  const query = { start: "2027-03-10", end: "2027-03-12", guests: 2 };
+  const value = preview(hotel, 0, query);
+  assert.deepEqual(value, preview(hotel, 0, query));
+  assert.equal(value.demo, true);
+  assert.match(value.availability, /Demo/);
+  assert.equal(preview(hotel, 0, {}).total, undefined);
+  assert.equal(value.url, hotel.url);
+  const amount = (s) => Number(s.replace(/\D/g, ""));
+  assert.equal(
+    amount(preview(hotel, 0, { ...query, guests: 3 }).total),
+    2 * amount(value.total),
+  );
+  assert.ok(
+    amount(preview(hotel, 0, { ...query, end: "2027-03-13" }).total) >
+      amount(value.total),
+  );
+});

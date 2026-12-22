@@ -1,3 +1,4 @@
+import { preview } from "./preview.js";
 import React, { useState, useEffect } from "react";
 import { Hotel, ArrowUpRight } from "lucide-react";
 function Offer({ item: h, nights }) {
@@ -8,7 +9,7 @@ function Offer({ item: h, nights }) {
         <img
           src={h.image}
           referrerPolicy="no-referrer"
-          alt={h.name}
+          alt={h.demo ? "Illustrative accommodation" : h.name}
           loading="lazy"
           onError={() => fail(true)}
         />
@@ -18,6 +19,7 @@ function Offer({ item: h, nights }) {
           Photo unavailable
         </div>
       )}
+      {h.demo && <span className="sample-tag">Sample photo</span>}
       <div className="offer-body">
         <div className="row">
           <strong>{h.name}</strong>
@@ -27,17 +29,28 @@ function Offer({ item: h, nights }) {
         <p>{h.room}</p>
         <small className="inventory">{h.availability}</small>
         {h.cancellation && <small>Free cancellation · terms apply</small>}
-        <div className="quote">
-          <strong>{h.total}</strong> for {nights} night{nights !== 1 ? "s" : ""}
-          {h.nightly && <small>{h.nightly} per night</small>}
-          <small>
-            {h.fees
-              ? "Plus " + h.fees + " in taxes and fees"
-              : "Check taxes and fees on Booking.com"}
-          </small>
-        </div>
+        {h.total && (
+          <div className="quote">
+            {h.demo && <small>Sample stay total</small>}
+            <strong>{h.total}</strong> for {nights} night
+            {nights !== 1 ? "s" : ""}
+            {h.nightly && (
+              <small>
+                {h.nightly} {h.demo ? "average per night" : "per night"}
+              </small>
+            )}
+            <small>
+              {h.demo
+                ? "Illustrative pricing only"
+                : h.fees
+                  ? "Plus " + h.fees + " in taxes and fees"
+                  : "Check taxes and fees on Booking.com"}
+            </small>
+          </div>
+        )}
         <div className="provider-link">
-          View rooms on Booking.com <ArrowUpRight size={16} />
+          {h.demo ? "View hotel on map" : "View rooms on Booking.com"}{" "}
+          <ArrowUpRight size={16} />
         </div>
       </div>
     </a>
@@ -48,6 +61,8 @@ export default function HotelResults({ query }) {
   const guests = query.guests || 2;
   const params = new URLSearchParams({ place, start, end, guests }).toString();
   const nights = (Date.parse(end) - Date.parse(start)) / 86400000;
+  const [data, set] = useState(null);
+  const rooms = data?.source === "Booking.com" ? 1 : Math.ceil(guests / 2);
   const booking =
     "https://www.booking.com/searchresults.html?" +
     new URLSearchParams({
@@ -55,11 +70,11 @@ export default function HotelResults({ query }) {
       checkin: start,
       checkout: end,
       group_adults: guests,
-      no_rooms: 1,
+      no_rooms: rooms,
       group_children: 0,
       selected_currency: "INR",
     });
-  const [data, set] = useState(null);
+
   useEffect(() => {
     const controller = new AbortController();
     fetch("/hotels?" + params, {
@@ -81,13 +96,14 @@ export default function HotelResults({ query }) {
       <h2>Hotels near {place}</h2>
       {start && (
         <p>
-          {start} → {end} · {guests} adult{guests !== 1 ? "s" : ""} · 1 room
+          {start} → {end} · {guests} adult{guests !== 1 ? "s" : ""} · {rooms}{" "}
+          room{rooms > 1 ? "s" : ""}
         </p>
       )}
       {!data ? (
         <p>
           {start
-            ? "Checking hotel availability…"
+            ? "Finding hotels for your dates…"
             : "Searching online for hotels…"}
         </p>
       ) : data.source === "Booking.com" ? (
@@ -117,26 +133,15 @@ export default function HotelResults({ query }) {
         <p>No hotels found. Try a nearby city or include the country.</p>
       ) : (
         <>
-          <p>
+          <p className="demo-info">
+            <strong>Search demo</strong>{" "}
             {start
-              ? "Live rates are unavailable here. These map listings have no confirmed availability."
-              : "Add check-in and check-out dates to check room availability and prices."}
+              ? "Photos, prices and room counts are examples. No rooms are reserved."
+              : "Choose dates to preview sample prices and room availability."}
           </p>
-          <div>
-            {data.items.map((h) => (
-              <a
-                key={h.url}
-                href={h.url}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <Hotel />
-                <span>
-                  {h.name}
-                  <small>{h.address || "View on Google Maps"}</small>
-                </span>
-                <ArrowUpRight size={18} />
-              </a>
+          <div className="offers">
+            {data.items.map((h, i) => (
+              <Offer key={h.url} item={preview(h, i, query)} nights={nights} />
             ))}
           </div>
           <small>
@@ -161,7 +166,7 @@ export default function HotelResults({ query }) {
           target="_blank"
           rel="noopener noreferrer"
         >
-          Check these dates on Booking.com <ArrowUpRight size={17} />
+          Check real rates on Booking.com <ArrowUpRight size={17} />
         </a>
       )}
     </section>
